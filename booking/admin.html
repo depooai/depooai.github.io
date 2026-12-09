@@ -54,11 +54,22 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
 .msg{font-size:13px;color:var(--red);margin-top:10px;min-height:18px}
 .link{background:none;border:0;color:var(--green2);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline}
 .hide{display:none}
+.act{white-space:nowrap}
+.act .pill+.pill{margin-left:6px}
+.addrow td{background:#fbfdfa}
+.addform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.addform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
+.addform .in{border:1.5px solid var(--line);border-radius:10px;padding:6px 9px;font:inherit;font-size:13px;background:#fff;color:var(--ink);width:150px}
+.addform select.in{width:auto}
+.addform .others{display:flex;gap:10px;flex-wrap:wrap}
+.addform .actions{display:flex;gap:8px;margin-left:auto}
+.addform .err{flex-basis:100%;color:var(--red);font-size:12px;min-height:14px}
 @media print{
   header,.dates,.bar button,.x,select.sel,#loginWrap{display:none!important}
   body{background:#fff}
   .card{box-shadow:none;border:0;padding:0}
   tr.empty{display:none}
+  tr.addrow{display:none}
 }
 </style>
 </head>
@@ -241,8 +252,11 @@ function render(){
     }else{
       cells[2].innerHTML=c>0?"<span class='note' style='color:#6b7d74'>blocked by the pro shop</span>":"<span style='color:#c3cabf'>—</span>";
     }
-    const act=document.createElement("td");
+    const act=document.createElement("td"); act.className="act";
     if(c===0 && !list.length){
+      const add=document.createElement("button"); add.className="pill"; add.textContent="Add";
+      add.onclick=()=>openAdd(tr,m);
+      act.appendChild(add);
       const b=document.createElement("button"); b.className="pill"; b.textContent="Block";
       b.onclick=()=>setCount(m,MAX);
       act.appendChild(b);
@@ -253,6 +267,73 @@ function render(){
     }
     cells[3].appendChild(act);
     tb.appendChild(tr);
+  }
+}
+function openAdd(tr,m){
+  const old=document.querySelector("tr.addrow"); if(old)old.remove();
+  const fr=document.createElement("tr"); fr.className="addrow";
+  const td=document.createElement("td"); td.colSpan=4;
+  const wrap=document.createElement("div"); wrap.className="addform";
+  const field=(labelText,el)=>{ const l=document.createElement("label"); l.appendChild(document.createTextNode(labelText)); l.appendChild(el); return l; };
+  const nm=document.createElement("input"); nm.className="in"; nm.placeholder="Player name"; nm.autocomplete="off";
+  const ph=document.createElement("input"); ph.className="in"; ph.placeholder="01xxxxxxxxx"; ph.inputMode="tel"; ph.autocomplete="off";
+  const sel=document.createElement("select"); sel.className="in";
+  for(let i=1;i<=MAX;i++){ const o=document.createElement("option"); o.value=i; o.textContent=i; sel.appendChild(o); }
+  const others=document.createElement("span"); others.className="others";
+  const actions=document.createElement("span"); actions.className="actions";
+  const save=document.createElement("button"); save.className="pill"; save.textContent="Save booking";
+  const cancel=document.createElement("button"); cancel.className="pill"; cancel.textContent="Cancel";
+  const err=document.createElement("div"); err.className="err";
+  const syncOthers=()=>{
+    others.innerHTML="";
+    const n=parseInt(sel.value,10)||1;
+    for(let i=2;i<=n;i++){
+      const inp=document.createElement("input"); inp.className="in other"; inp.placeholder="Optional"; inp.autocomplete="off";
+      others.appendChild(field("Player "+i+" name",inp));
+    }
+  };
+  sel.onchange=syncOthers;
+  save.onclick=()=>saveAdd(m,{nm:nm,ph:ph,sel:sel,others:others,err:err,save:save});
+  cancel.onclick=()=>fr.remove();
+  actions.appendChild(save); actions.appendChild(cancel);
+  wrap.appendChild(field("Name",nm));
+  wrap.appendChild(field("Mobile (optional)",ph));
+  wrap.appendChild(field("Players",sel));
+  wrap.appendChild(others);
+  wrap.appendChild(actions);
+  wrap.appendChild(err);
+  td.appendChild(wrap); fr.appendChild(td); tr.after(fr);
+  syncOthers(); nm.focus();
+}
+async function saveAdd(m,f){
+  const k=key(selDate);
+  const name=f.nm.value.trim();
+  const phone=f.ph.value.replace(/\D/g,"");
+  const players=parseInt(f.sel.value,10)||1;
+  const others=Array.prototype.map.call(f.others.querySelectorAll("input"),i=>i.value.trim()).filter(Boolean);
+  f.err.textContent="";
+  if(!name){ f.err.textContent="Enter the player's name."; f.nm.focus(); return; }
+  if(phone && phone.length<9){ f.err.textContent="That mobile number looks short. Leave it empty for a walk-in."; f.ph.focus(); return; }
+  f.save.disabled=true; f.save.textContent="Saving...";
+  let claimed=false, pushed=null;
+  try{
+    const claim=await db.ref("counts/"+k+"/"+m).transaction(cur=>(cur===null||cur===undefined)?players:undefined);
+    if(!claim.committed){ f.err.textContent="That tee time is already taken. Refresh the day and try again."; f.save.disabled=false; f.save.textContent="Save booking"; return; }
+    claimed=true;
+    let code=String(Math.floor(1000+Math.random()*9000));
+    for(let i=0;i<6;i++){ try{ const s=await db.ref("codes/"+code).get(); if(!s.exists())break; }catch(e){ break; } code=String(Math.floor(1000+Math.random()*9000)); }
+    const rec={name:name,phone:phone,players:players,code:code,at:Date.now()};
+    if(!phone) delete rec.phone;
+    if(others.length) rec.others=others;
+    pushed=await db.ref("bookings/"+k+"/"+m).push(rec);
+    try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
+    if(phone){ try{ await db.ref("lookups/"+phone+"/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){} }
+    const fr=document.querySelector("tr.addrow"); if(fr)fr.remove();
+    flash("Booking added · ref "+code);
+  }catch(e){
+    if(claimed && !pushed){ try{ await db.ref("counts/"+k+"/"+m).set(null); }catch(_){} }
+    f.err.textContent=e.message||"Could not save the booking.";
+    f.save.disabled=false; f.save.textContent="Save booking";
   }
 }
 async function setCount(m,v){
