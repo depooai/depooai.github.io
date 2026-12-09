@@ -257,7 +257,7 @@ function renderSlots(){
     b.className="slot";
     const nine=m>=nineFrom;
     if(nine)b.classList.add("nine");
-    b.innerHTML=fmt(m)+"<small>"+(taken?"booked · 9 holes":(nine?"9 holes":"available"))+"</small>";
+    b.innerHTML=fmt(m)+"<small>"+(taken?(nine?"booked · 9 holes":"booked"):(nine?"9 holes":"available"))+"</small>";
     if(taken)b.disabled=true;
     if(selTime===m)b.classList.add("on");
     b.onclick=()=>{selTime=m;renderSlots();renderSummary()};
