@@ -57,6 +57,7 @@ input:focus{outline:none;border-color:var(--green2)}
 .code{font-size:28px;font-weight:800;letter-spacing:4px;color:var(--green);margin:12px 0}
 .hint{font-size:13px;color:var(--muted);margin-top:10px}
 .err{grid-column:1/-1;color:#a33;font-size:14px;padding:8px 2px}
+.none{grid-column:1/-1;color:var(--ink);font-size:14px;padding:8px 2px}
 .warn{display:none;background:#fff4e5;border:1px solid #ffd9a8;color:#8a5a00;border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:14px}
   .linkbtn{display:block;margin:22px auto 0;background:none;border:none;color:#14532d;font:inherit;font-size:15px;text-decoration:underline;cursor:pointer;padding:6px}
   #cancelWrap{max-width:520px;margin:0 auto}
@@ -255,23 +256,24 @@ function renderSlots(){
     selTime=null; renderSummary();
     return;
   }
+  let free=0;
   for(let m=FIRST_MIN;m<=end;m+=STEP){
-    const taken=!!counts[m];
+    if(counts[m]) continue;
     const b=document.createElement("button");
     b.className="slot";
     const nine=m>=nineFrom;
     if(nine)b.classList.add("nine");
-    b.innerHTML=fmt(m)+"<small>"+(taken?(nine?"booked · 9 holes":"booked"):(nine?"9 holes":"available"))+"</small>";
-    if(taken)b.disabled=true;
+    b.innerHTML=fmt(m)+"<small>"+(nine?"9 holes":"available")+"</small>";
     if(selTime===m)b.classList.add("on");
     b.onclick=()=>{selTime=m;renderSlots();renderSummary()};
     box.appendChild(b);
+    free++;
   }
-  Object.keys(counts).map(Number).filter(x=>x>end).sort((a,b)=>a-b).forEach(m=>{
-    const b=document.createElement("button");
-    b.className="slot"; b.innerHTML=fmt(m)+"<small>booked</small>"; b.disabled=true;
-    box.appendChild(b);
-  });
+  if(selTime!==null && counts[selTime]){ selTime=null; renderSummary(); }
+  if(!free){
+    box.innerHTML='<div class="none">There are no tee times available on this date.</div>';
+    if(selTime!==null){ selTime=null; renderSummary(); }
+  }
 }
 let otherNames=["","",""];
 function renderOthers(){
