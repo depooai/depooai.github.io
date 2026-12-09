@@ -201,7 +201,7 @@ async function placeBooking(k,m,players,details){
   for(let i=0;i<6;i++){ const s2=await db.ref("codes/"+code).get(); if(!s2.exists()) break;
     code=String(Math.floor(1000+Math.random()*9000)); }
   const pushed=await db.ref("bookings/"+k+"/"+m).push({
-    name:details.name, phone:details.phone, players:players, code:code, at:Date.now()
+    name:details.name, phone:String(details.phone).replace(/\D/g,""), players:players, code:code, at:Date.now()
   });
   try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
   return {ok:true,code};
@@ -280,14 +280,14 @@ document.getElementById("doCancel").onclick=async()=>{
     const c=cs.val();
     if(!c||!c.d){msg.textContent="No booking found with that reference.";return}
     const bRef=db.ref("bookings/"+c.d+"/"+c.t+"/"+c.id);
-    const bs=await bRef.get();
-    const b=bs.val();
-    if(!b){msg.textContent="That booking is no longer in the system.";return}
-    if(b.cancelled){msg.textContent="This booking is already cancelled.";return}
-    if(String(b.phone||"").replace(/\D/g,"")!==digits){msg.textContent="That mobile number does not match this booking.";return}
-    await bRef.update({cancelled:true,cancelAt:Date.now(),phone:b.phone});
+    try{
+      await bRef.update({cancelled:true,cancelAt:Date.now(),phone:digits});
+    }catch(e){
+      msg.textContent="That reference and mobile number do not match a booking, or it is already cancelled.";
+      return;
+    }
     await db.ref("counts/"+c.d+"/"+c.t).set(null);
-    await db.ref("codes/"+code).update({cancelled:true});
+    try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
     msg.textContent="Your tee time is cancelled and the slot is free again.";
     document.getElementById("ccode").value="";document.getElementById("cph").value="";
     if(selDate&&key(selDate)===c.d) watchDay(c.d);

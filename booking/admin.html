@@ -208,7 +208,7 @@ function render(){
   Object.keys(Object.assign({},counts,books)).map(Number).filter(x=>x>end).sort((a,b)=>a-b).forEach(m=>times.push(m));
   for(const m of times){
     const c=counts[m]||0, bl=books[m]||{};
-    const list=Object.keys(bl).map(k=>({k,...bl[k]}));
+    const list=Object.keys(bl).map(k=>({k,...bl[k]})).filter(b=>!b.cancelled);
     const tr=document.createElement("tr");
     if(c===0 && !list.length) tr.className="empty";
     if(c>0) tr.className="full";
