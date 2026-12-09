@@ -40,6 +40,9 @@ main{max-width:760px;margin:-14px auto 40px;padding:0 14px}
 .slot:disabled small{color:#b3bcb5}
 .slot.nine small{color:#b45309;font-weight:700}
 .slot.on.nine small{color:#ffe9c7}
+.slot .ord{display:inline-block;background:#fff;color:var(--green);border-radius:999px;font-size:11px;font-weight:800;padding:0 5px;margin-right:3px;line-height:1.5}
+#detailsCard{scroll-margin-top:10px}
+.pickhint{font-size:13px;color:var(--muted);margin:0 0 10px}
 .slot:disabled.nine small{color:#b45309}
 .players{display:flex;gap:8px}
 .pl{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px 0;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--ink)}
@@ -94,14 +97,15 @@ input:focus{outline:none;border-color:var(--green2)}
       <div class="dates" id="dates"></div>
     </section>
     <section class="card">
-      <h2>2. Choose a tee time</h2>
+      <h2>2. Choose your tee times</h2>
+      <p class="pickhint">Tap up to 4 tee times to book them together.</p>
       <div class="slots" id="slots"></div>
     </section>
     <section class="card">
       <h2>3. Number of players</h2>
       <div class="players" id="players"></div>
     </section>
-    <section class="card">
+    <section class="card" id="detailsCard">
       <h2>4. Your details</h2>
       <label for="nm">Name</label>
       <input id="nm" autocomplete="name" placeholder="Your full name">
@@ -173,7 +177,8 @@ let db=null, demo=!FIREBASE_CONFIG;
 if(!demo){ firebase.initializeApp(FIREBASE_CONFIG); db=firebase.database(); }
 if(demo){ document.getElementById("warn").style.display="block"; }
 
-let days=[],selDay=0,selTime=null,selPl=1,counts={},selDate=new Date();
+let days=[],selDay=0,selTimes=[],selPl=1,counts={},selDate=new Date();
+const MAX_PICK=4;
 function buildStrip(from){days=[];const b=new Date(from);b.setHours(0,0,0,0);for(let i=0;i<14;i++){const d=new Date(b);d.setDate(d.getDate()+i);days.push(d)}}
 const today=new Date();today.setHours(0,0,0,0);
 for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
@@ -185,7 +190,7 @@ function setupPicker(){const el=document.getElementById('datePick');
   el.onchange=()=>{const v=el.value;if(!v)return;const p=v.split('-').map(Number);
     const nd=new Date(p[0],p[1]-1,p[2]);nd.setHours(0,0,0,0);
     if(nd<today){alert('Pick a date from today onwards.');el.value=iso(selDate);return;}
-    selDate=nd;selTime=null;
+    selDate=nd;selTimes=[];
     let idx=days.findIndex(x=>key(x)===key(nd));
     if(idx<0){ buildStrip(nd); idx=0; }
     selDay=idx; renderDates();watchDay(key(nd));renderSummary();};
@@ -210,29 +215,41 @@ function watchDay(k){
   closedRef.on("value",s=>{ const v=s.val(); closedDay=!!v; closedLabel=(typeof v==="string"&&v)?v:(v&&v.reason)?v.reason:null; renderSlots(); renderSummary(); });
 }
 
-async function placeBooking(k,m,players,details){
+async function placeGroupBooking(k,times,players,details){
   let code=String(Math.floor(1000+Math.random()*9000));
+  const phone=String(details.phone).replace(/\D/g,"");
   if(demo){
-    const c=demoGet(k);
-    if(c[m]) return {ok:false};
-    c[m]=players; demoSet(k,c); counts=c; return {ok:true,code};
+    const c=demoGet(k), booked=[], lost=[];
+    for(const m of times){ if(c[m]){ lost.push(m); continue; } c[m]=players; booked.push({t:m,id:"demo-"+m}); }
+    if(booked.length){ demoSet(k,c); counts=c; }
+    return booked.length?{ok:true,code:code,booked:booked,lost:lost}:{ok:false,code:null,booked:[],lost:lost};
   }
-  const ref=db.ref("counts/"+k+"/"+m);
-  const res=await ref.transaction(cur=>{
-    if(cur!==null && cur!==undefined) return;   /* taken: abort */
-    return players;
-  });
-  if(!res.committed) return {ok:false};
   for(let i=0;i<6;i++){ const s2=await db.ref("codes/"+code).get(); if(!s2.exists()) break;
     code=String(Math.floor(1000+Math.random()*9000)); }
-  const rec={name:details.name, phone:String(details.phone).replace(/\D/g,""), players:players, code:code, at:Date.now()};
-  if(details.others && details.others.length) rec.others=details.others;
-  let pushed;
-  try{ pushed=await db.ref("bookings/"+k+"/"+m).push(rec); }
-  catch(e){ if(rec.others){ delete rec.others; pushed=await db.ref("bookings/"+k+"/"+m).push(rec); } else throw e; }
-  try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
-  try{ await db.ref("lookups/"+String(details.phone).replace(/\D/g,"")+"/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
-  return {ok:true,code};
+  const booked=[], lost=[];
+  for(const m of times){
+    const ref=db.ref("counts/"+k+"/"+m);
+    let res=null;
+    try{ res=await ref.transaction(cur=>(cur===null||cur===undefined)?players:undefined); }
+    catch(e){ lost.push(m); continue; }
+    if(!res||!res.committed){ lost.push(m); continue; }
+    const rec={name:details.name,phone:phone,players:players,code:code,at:Date.now()};
+    if(details.others && details.others.length) rec.others=details.others;
+    let pushed=null;
+    try{ pushed=await db.ref("bookings/"+k+"/"+m).push(rec); }
+    catch(e){
+      if(rec.others){ delete rec.others; try{ pushed=await db.ref("bookings/"+k+"/"+m).push(rec); }catch(e2){ pushed=null; } }
+      if(!pushed){ try{ await ref.set(null); }catch(_){} lost.push(m); continue; }
+    }
+    booked.push({t:m,id:pushed.key});
+  }
+  if(!booked.length) return {ok:false,code:null,booked:[],lost:lost};
+  const timesMap={}; booked.forEach(b=>{ timesMap[b.t]=b.id; });
+  const cRec={d:k,t:booked[0].t,id:booked[0].id,at:Date.now()};
+  if(booked.length>1){ cRec.grp=booked.length; cRec.times=timesMap; }
+  try{ await db.ref("codes/"+code).set(cRec); }catch(e){}
+  try{ await db.ref("lookups/"+phone+"/"+code).set({d:k,t:booked[0].t,id:booked[0].id,at:Date.now()}); }catch(e){}
+  return {ok:true,code:code,booked:booked,lost:lost};
 }
 
 /* ====== UI ====== */
@@ -244,7 +261,7 @@ function renderDates(){
     const tm=new Date(today);tm.setDate(tm.getDate()+1);
     const lbl=(key(d)===key(today))?"Today":(key(d)===key(tm))?"Tomorrow":EN_D[d.getDay()];
     b.innerHTML="<b>"+lbl+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
-    b.onclick=()=>{selDay=i;selDate=new Date(d);selTime=null;document.getElementById('datePick').value=iso(selDate);renderDates();watchDay(key(d));renderSummary()};
+    b.onclick=()=>{selDay=i;selDate=new Date(d);selTimes=[];document.getElementById('datePick').value=iso(selDate);renderDates();watchDay(key(d));renderSummary()};
     box.appendChild(b);
   });
 }
@@ -253,27 +270,55 @@ function renderSlots(){
   const d=selDate,end=lastMin(d),nineFrom=end-30;
   if(closedDay){
     box.innerHTML='<div class="err" style="color:#0f5132">'+(closedLabel?("The course is closed on this date: "+closedLabel):"The course is closed on this date.")+'</div>';
-    selTime=null; renderSummary();
+    selTimes=[]; renderSummary();
     return;
   }
+  selTimes=selTimes.filter(m=>!counts[m]);
+  const keepScroll=box.scrollTop;
   let free=0;
   for(let m=FIRST_MIN;m<=end;m+=STEP){
     if(counts[m]) continue;
     const b=document.createElement("button");
     b.className="slot";
+    b.dataset.m=String(m);
     const nine=m>=nineFrom;
     if(nine)b.classList.add("nine");
-    b.innerHTML=fmt(m)+"<small>"+(nine?"9 holes":"available")+"</small>";
-    if(selTime===m)b.classList.add("on");
-    b.onclick=()=>{selTime=m;renderSlots();renderSummary()};
+    const idx=selTimes.indexOf(m);
+    if(idx>=0)b.classList.add("on");
+    b.innerHTML=fmt(m)+"<small>"+(idx>=0?('<span class="ord">'+(idx+1)+'</span>selected'+(nine?" &middot; 9 holes":"")):(nine?"9 holes":"available"))+"</small>";
+    b.onclick=()=>toggleSlot(m);
     box.appendChild(b);
     free++;
   }
-  if(selTime!==null && counts[selTime]){ selTime=null; renderSummary(); }
+  box.scrollTop=keepScroll;
   if(!free){
     box.innerHTML='<div class="none">There are no tee times available on this date.</div>';
-    if(selTime!==null){ selTime=null; renderSummary(); }
+    selTimes=[]; renderSummary();
   }
+}
+function slotSmall(m,idx){
+  const nine=m>=lastMin(selDate)-30;
+  return idx>=0?('<span class="ord">'+(idx+1)+'</span>selected'+(nine?" &middot; 9 holes":"")):(nine?"9 holes":"available");
+}
+function paintSlots(){
+  const box=document.getElementById("slots");
+  Array.prototype.forEach.call(box.querySelectorAll("button.slot"),b=>{
+    const m=parseInt(b.dataset.m,10);
+    const idx=selTimes.indexOf(m);
+    b.classList.toggle("on",idx>=0);
+    const small=b.querySelector("small");
+    if(small) small.innerHTML=slotSmall(m,idx);
+  });
+}
+function toggleSlot(m){
+  const i=selTimes.indexOf(m);
+  if(i>=0){ selTimes.splice(i,1); }
+  else{
+    if(selTimes.length>=MAX_PICK){ alert("You can pick up to "+MAX_PICK+" tee times at once."); return; }
+    selTimes.push(m);
+    selTimes.sort((a,b)=>a-b);
+  }
+  paintSlots(); renderSummary(); scheduleDetailsScroll();
 }
 let otherNames=["","",""];
 function renderOthers(){
@@ -298,11 +343,22 @@ function renderPlayers(){
 function renderSummary(){
   const d=selDate,parts=[];
   parts.push("<b>Date:</b> "+EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]);
-  parts.push("<b>Tee time:</b> "+(selTime===null?"not selected yet":fmt(selTime)));
-  parts.push("<b>Players:</b> "+selPl);
-  parts.push("<b>Holes:</b> "+(selTime!==null && selTime>=lastMin(d)-30 ? "9" : "18"));
+  if(!selTimes.length){
+    parts.push("<b>Tee times:</b> not selected yet");
+    parts.push("<b>Players:</b> "+selPl);
+    parts.push("<b>Holes:</b> 18");
+  }else{
+    parts.push("<b>Tee time"+(selTimes.length>1?"s":"")+":</b> "+selTimes.map(x=>fmt(x)).join(", "));
+    if(selTimes.length>1) parts.push("<b>"+selTimes.length+" tee times, "+selPl+" player"+(selPl>1?"s":"")+" each</b>");
+    parts.push("<b>Players:</b> "+selPl+(selTimes.length>1?" per tee time":""));
+    const nineFrom=lastMin(d)-30;
+    const nines=selTimes.filter(m=>m>=nineFrom).length;
+    parts.push("<b>Holes:</b> "+(nines===0?"18":(nines===selTimes.length?"9":"9 and 18")));
+  }
   document.getElementById("summary").innerHTML=parts.join("<br>");
-  document.getElementById("book").disabled=(selTime===null||closedDay);
+  const btn=document.getElementById("book");
+  btn.disabled=(selTimes.length===0||closedDay);
+  btn.textContent=selTimes.length>1?("Book "+selTimes.length+" tee times"):"Book this tee time";
 }
 
 /* ====== my bookings by mobile number ====== */
@@ -318,7 +374,9 @@ function mineRows(list,rows,ph){
     const dd=new Date(r.d+"T00:00:00");
     const row=document.createElement("div"); row.className="myrow";
     const span=document.createElement("span");
-    span.innerHTML="<b>"+EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()]+"</b> &middot; "+fmt(r.t)+" &middot; ref "+r.code;
+    const list2=(r.times&&r.times.length)?r.times:[r.t];
+    const tl=list2.map(x=>fmt(x)).join(", ");
+    span.innerHTML="<b>"+EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()]+"</b> &middot; "+tl+" &middot; ref "+r.code+(list2.length>1?(" &middot; "+list2.length+" tee times"):"");
     const btn=document.createElement("button"); btn.className="mini"; btn.textContent="Cancel";
     btn.onclick=()=>cancelMine(r,r.code,ph);
     row.appendChild(span); row.appendChild(btn); list.appendChild(row);
@@ -339,7 +397,8 @@ async function findMine(){
     const e=data[code]; if(!e||!e.d) continue;
     let c=null; try{ const s2=await db.ref("codes/"+code).get(); c=s2.val(); }catch(err){ c=null; }
     if(!c||c.cancelled){ try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(err){} continue; }
-    rows.push({code:String(code),d:e.d,t:e.t,id:c.id});
+    const tl=c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):null;
+    rows.push({code:String(code),d:e.d,t:e.t,id:c.id,times:tl,ids:c.times||null});
   }
   if(!rows.length){ hint.textContent="No bookings found for that number."; return; }
   hint.textContent="";
@@ -347,17 +406,22 @@ async function findMine(){
   mineRows(list,rows,ph);
 }
 async function cancelMine(rec,code,ph){
-  if(!confirm("Cancel your tee time on this date?"))return;
+  const list=(rec.times&&rec.times.length)?rec.times:[rec.t];
+  if(!confirm(list.length>1?("Cancel all "+list.length+" tee times on this date?"):"Cancel your tee time on this date?"))return;
+  let ok=0;
   try{
-    await db.ref("bookings/"+rec.d+"/"+rec.t+"/"+rec.id).update({cancelled:true,cancelAt:Date.now(),phone:ph});
-    await db.ref("counts/"+rec.d+"/"+rec.t).set(null);
+    for(const m of list){
+      const id=rec.ids?rec.ids[m]:rec.id;
+      try{ await db.ref("bookings/"+rec.d+"/"+m+"/"+id).update({cancelled:true,cancelAt:Date.now(),phone:ph}); ok++; }catch(e){}
+      try{ await db.ref("counts/"+rec.d+"/"+m).set(null); }catch(e){}
+    }
+    if(!ok){ alert("Could not cancel right now. Please call the pro shop."); return; }
     try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
     try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(e){}
     if(selDate&&key(selDate)===rec.d) watchDay(rec.d);
     await findMine();
   }catch(e){ alert("Could not cancel right now. Please call the pro shop."); }
 }
-
 document.getElementById("showCancel").onclick=()=>{
   const b=document.getElementById("cancelBox");
   b.style.display=(b.style.display==="none"?"block":"none");
@@ -376,19 +440,20 @@ document.getElementById("doCancel").onclick=async()=>{
     const cs=await db.ref("codes/"+code).get();
     const c=cs.val();
     if(!c||!c.d){msg.textContent="No booking found with that reference.";return}
-    const bRef=db.ref("bookings/"+c.d+"/"+c.t+"/"+c.id);
-    try{
-      await bRef.update({cancelled:true,cancelAt:Date.now(),phone:digits});
-    }catch(e){
-      msg.textContent="That reference and mobile number do not match a booking, or it is already cancelled.";
-      return;
+    const slots=c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):[c.t];
+    let ok=0;
+    for(const m of slots){
+      const id=c.times?c.times[m]:c.id;
+      try{ await db.ref("bookings/"+c.d+"/"+m+"/"+id).update({cancelled:true,cancelAt:Date.now(),phone:digits}); ok++; }catch(e){}
+      try{ await db.ref("counts/"+c.d+"/"+m).set(null); }catch(e){}
     }
-    await db.ref("counts/"+c.d+"/"+c.t).set(null);
+    if(!ok){ msg.textContent="That reference and mobile number do not match a booking, or it is already cancelled."; return; }
     try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
     try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
-    msg.textContent="Your tee time is cancelled and the slot is free again.";
+    msg.textContent=slots.length>1?("Your "+slots.length+" tee times are cancelled and the slots are free again."):"Your tee time is cancelled and the slot is free again.";
     document.getElementById("ccode").value="";document.getElementById("cph").value="";
     if(selDate&&key(selDate)===c.d) watchDay(c.d);
+    try{ const mp=document.getElementById("myph").value.replace(/\D/g,""); if(mp.length>=10) findMine(); }catch(e){}
   }catch(e){ msg.textContent="Could not cancel right now. Please call the pro shop."; }
 };
 
@@ -397,22 +462,53 @@ document.getElementById("book").onclick=async()=>{
   const ph=document.getElementById("ph").value.trim();
   if(!nm){alert("Please enter your name.");return}
   if(ph.replace(/\D/g,"").length<10){alert("Please enter a full mobile number.");return}
-  if(selTime===null){alert("Please choose a tee time.");return}
+  if(!selTimes.length){alert("Please choose at least one tee time.");return}
   const d=selDate,k=key(d);
-  const bookedTime=selTime, bookedPl=selPl;   /* capture before the write: the grid clears the selection once the slot is taken */
+  const times=selTimes.slice(), bookedPl=selPl;   /* capture before the write: the grid clears taken slots */
   const btn=document.getElementById("book");btn.disabled=true;btn.textContent="Booking...";
   const others=otherNames.slice(0,bookedPl-1).map(x=>String(x||"").trim()).filter(Boolean);
-  const r=await placeBooking(k,bookedTime,bookedPl,{name:nm,phone:ph,others:others});
-  btn.textContent="Book this tee time";
-  if(!r.ok){alert("That tee time has just been taken. Please pick another one.");btn.disabled=false;renderSlots();return}
+  const r=await placeGroupBooking(k,times,bookedPl,{name:nm,phone:ph,others:others});
+  if(!r.ok){
+    alert("Those tee times have just been taken. Please pick again.");
+    btn.disabled=false;renderSlots();renderSummary();return;
+  }
+  selTimes=r.lost.slice();
   document.getElementById("code").textContent=r.code;
-  document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(bookedTime)+" &mdash; "+bookedPl+" player"+(bookedPl>1?"s":"")+" &mdash; "+(bookedTime>=lastMin(d)-30?"9 holes":"18 holes");
+  const nineFrom=lastMin(d)-30;
+  const nines=r.booked.filter(b=>b.t>=nineFrom).length;
+  const holes=(nines===0?"18":(nines===r.booked.length?"9":"9 and 18"));
+  let txt=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+r.booked.map(b=>fmt(b.t)).join(", ")+" &mdash; "+bookedPl+" player"+(bookedPl>1?"s":"")+(r.booked.length>1?" each":"")+" &mdash; "+holes+" holes";
+  if(r.lost.length) txt+="<div class='hint' style='color:#a33'>"+(r.lost.map(x=>fmt(x)).join(", "))+" "+(r.lost.length>1?"were":"was")+" taken while you were filling the form, so "+(r.lost.length>1?"those tee times were":"that tee time was")+" not booked. "+(r.booked.length>1?("You have "+r.booked.length+" tee times."):"You have 1 tee time.")+"</div>";
+  document.getElementById("doneTxt").innerHTML=txt;
   document.getElementById("form").style.display="none";
   document.getElementById("done").style.display="block";
+  renderSummary();
   rememberMe(nm,ph);
   document.getElementById("myph").value=ph.replace(/\D/g,"");
   findMine();
 };
+
+/* ====== gentle scroll to the details card after the player picks tee times ====== */
+let selVersion=0, autoScrollTimer=null, lastAutoScrollVersion=-1, userScrolled=false, suppressScrollUntil=0;
+window.addEventListener("scroll",()=>{ if(Date.now()<suppressScrollUntil) return; userScrolled=true; },{passive:true});
+function scheduleDetailsScroll(){
+  selVersion++;
+  userScrolled=false;
+  if(autoScrollTimer) clearTimeout(autoScrollTimer);
+  autoScrollTimer=setTimeout(()=>{
+    autoScrollTimer=null;
+    if(!selTimes.length) return;
+    if(userScrolled) return;
+    if(selVersion===lastAutoScrollVersion) return;
+    const card=document.getElementById("detailsCard");
+    if(!card) return;
+    const r=card.getBoundingClientRect();
+    if(r.top>=0 && r.top<140) return;
+    lastAutoScrollVersion=selVersion;
+    suppressScrollUntil=Date.now()+1500;
+    card.scrollIntoView({behavior:"smooth",block:"start"});
+  },800);
+}
 
 setupPicker();renderDates();renderPlayers();watchDay(key(selDate));renderSummary();
 (function(){
