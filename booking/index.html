@@ -398,6 +398,18 @@ async function findMine(){
     let c=null; try{ const s2=await db.ref("codes/"+code).get(); c=s2.val(); }catch(err){ c=null; }
     if(!c||c.cancelled){ try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(err){} continue; }
     const tl=c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):null;
+    /* a live booking always holds a player count on its slot: if no slot holds one, the booking is gone */
+    const slotList=(tl&&tl.length)?tl:[e.t];
+    let live=false;
+    for(const m of slotList){
+      try{ const cs=await db.ref("counts/"+e.d+"/"+m).get(); const cv=cs.val(); if(cv!==null&&cv!==undefined&&cv!==0){ live=true; break; } }
+      catch(err){ live=true; break; }
+    }
+    if(!live){
+      try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(err){}
+      try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(err){}
+      continue;
+    }
     rows.push({code:String(code),d:e.d,t:e.t,id:c.id,times:tl,ids:c.times||null});
   }
   if(!rows.length){ hint.textContent="No bookings found for that number."; return; }
@@ -441,6 +453,26 @@ document.getElementById("doCancel").onclick=async()=>{
     const c=cs.val();
     if(!c||!c.d){msg.textContent="No booking found with that reference.";return}
     const slots=c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):[c.t];
+    if(c.cancelled){
+      try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
+      msg.textContent=slots.length>1?"Those tee times are already cancelled and the slots are free.":"That booking is already cancelled and the slot is free.";
+      document.getElementById("ccode").value="";document.getElementById("cph").value="";
+      if(selDate&&key(selDate)===c.d) watchDay(c.d);
+      return;
+    }
+    let anyLive=false;
+    for(const m of slots){
+      try{ const cs=await db.ref("counts/"+c.d+"/"+m).get(); const cv=cs.val(); if(cv!==null&&cv!==undefined&&cv!==0){ anyLive=true; break; } }
+      catch(e){ anyLive=true; break; }
+    }
+    if(!anyLive){
+      try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
+      try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
+      msg.textContent=slots.length>1?"Those tee times are already cancelled and the slots are free.":"That booking is already cancelled and the slot is free.";
+      document.getElementById("ccode").value="";document.getElementById("cph").value="";
+      if(selDate&&key(selDate)===c.d) watchDay(c.d);
+      return;
+    }
     let ok=0;
     for(const m of slots){
       const id=c.times?c.times[m]:c.id;
