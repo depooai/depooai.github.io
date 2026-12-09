@@ -54,22 +54,23 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
 .msg{font-size:13px;color:var(--red);margin-top:10px;min-height:18px}
 .link{background:none;border:0;color:var(--green2);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline}
 .hide{display:none}
+.addpanel{background:#fbfdfa;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .act{white-space:nowrap}
 .act .pill+.pill{margin-left:6px}
 .addrow td{background:#fbfdfa}
-.addform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.addform{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .addform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
 .addform .in{border:1.5px solid var(--line);border-radius:10px;padding:6px 9px;font:inherit;font-size:13px;background:#fff;color:var(--ink);width:150px}
 .addform select.in{width:auto}
 .addform .others{display:flex;gap:10px;flex-wrap:wrap}
 .addform .actions{display:flex;gap:8px;margin-left:auto}
-.addform .err{flex-basis:100%;color:var(--red);font-size:12px;min-height:14px}
+.addform .err{flex-basis:100%;color:var(--red);font-size:12px}
 @media print{
   header,.dates,.bar button,.x,select.sel,#loginWrap{display:none!important}
   body{background:#fff}
   .card{box-shadow:none;border:0;padding:0}
   tr.empty{display:none}
-  tr.addrow{display:none}
+  tr.addrow,#addPanel{display:none}
 }
 </style>
 </head>
@@ -105,11 +106,13 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
     <div class="card">
       <div class="bar">
         <span class="day" id="dayLabel"></span>
+        <button class="pill" id="addBooking">+ Add booking</button>
         <button class="pill" id="closeDay">Close this day</button>
         <button class="pill" id="printDay">Print</button>
         <button class="pill" id="recalc">Recalculate</button>
         <span id="saved" style="font-size:12px;color:var(--muted);margin-left:auto"></span>
       </div>
+      <div id="addPanel" class="addpanel hide"></div>
       <table>
         <thead><tr><th style="width:90px">Tee time</th><th style="width:80px">Status</th><th>Booking</th><th style="width:80px"></th></tr></thead>
         <tbody id="rows"></tbody>
@@ -216,8 +219,11 @@ function render(){
   cd.classList.toggle("on",closed);
   const tb=document.getElementById("rows"); tb.innerHTML="";
   const end=lastMin(d);
-  const times=[]; for(let m=FIRST_MIN;m<=end;m+=STEP) times.push(m);
-  Object.keys(Object.assign({},counts,books)).map(Number).filter(x=>x>end).sort((a,b)=>a-b).forEach(m=>times.push(m));
+  const extra=Object.keys(Object.assign({},counts,books)).map(Number).filter(x=>isFinite(x));
+  const times=[];
+  extra.filter(x=>x<FIRST_MIN).sort((a,b)=>a-b).forEach(m=>times.push(m));
+  for(let m=FIRST_MIN;m<=end;m+=STEP) times.push(m);
+  extra.filter(x=>x>end).sort((a,b)=>a-b).forEach(m=>times.push(m));
   for(const m of times){
     const c=counts[m]||0, bl=books[m]||{};
     const list=Object.keys(bl).map(k=>({k,...bl[k]})).filter(b=>!b.cancelled);
@@ -269,12 +275,22 @@ function render(){
     tb.appendChild(tr);
   }
 }
-function openAdd(tr,m){
-  const old=document.querySelector("tr.addrow"); if(old)old.remove();
-  const fr=document.createElement("tr"); fr.className="addrow";
-  const td=document.createElement("td"); td.colSpan=4;
+function hhmm(m){ return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); }
+function hasBooking(m){ const bl=books[m]||{}; return Object.keys(bl).some(k=>!bl[k].cancelled); }
+function nextFreeMin(){
+  const d=selDate, end=lastMin(d), now=new Date();
+  let start=FIRST_MIN;
+  if(key(now)===key(d)){ const cur=now.getHours()*60+now.getMinutes(); if(cur>start) start=Math.ceil(cur/STEP)*STEP; }
+  for(let pass=0;pass<2;pass++){
+    const from=pass===0?start:FIRST_MIN;
+    for(let m=from;m<=end;m+=STEP){ if(!counts[m] && !hasBooking(m)) return m; }
+  }
+  return end;
+}
+function makeAddForm(startMin){
   const wrap=document.createElement("div"); wrap.className="addform";
   const field=(labelText,el)=>{ const l=document.createElement("label"); l.appendChild(document.createTextNode(labelText)); l.appendChild(el); return l; };
+  const tm=document.createElement("input"); tm.type="time"; tm.className="in"; tm.step="600"; tm.value=hhmm(startMin);
   const nm=document.createElement("input"); nm.className="in"; nm.placeholder="Player name"; nm.autocomplete="off";
   const ph=document.createElement("input"); ph.className="in"; ph.placeholder="01xxxxxxxxx"; ph.inputMode="tel"; ph.autocomplete="off";
   const sel=document.createElement("select"); sel.className="in";
@@ -293,25 +309,56 @@ function openAdd(tr,m){
     }
   };
   sel.onchange=syncOthers;
-  save.onclick=()=>saveAdd(m,{nm:nm,ph:ph,sel:sel,others:others,err:err,save:save});
-  cancel.onclick=()=>fr.remove();
   actions.appendChild(save); actions.appendChild(cancel);
+  wrap.appendChild(field("Tee time",tm));
   wrap.appendChild(field("Name",nm));
   wrap.appendChild(field("Mobile (optional)",ph));
   wrap.appendChild(field("Players",sel));
   wrap.appendChild(others);
   wrap.appendChild(actions);
   wrap.appendChild(err);
-  td.appendChild(wrap); fr.appendChild(td); tr.after(fr);
-  syncOthers(); nm.focus();
+  syncOthers();
+  return {wrap:wrap,tm:tm,nm:nm,ph:ph,sel:sel,others:others,err:err,save:save,cancel:cancel};
 }
-async function saveAdd(m,f){
+let panelForm=null;
+function openAdd(tr,m){
+  const old=document.querySelector("tr.addrow"); if(old)old.remove();
+  closeAddPanel();
+  const f=makeAddForm(m);
+  const fr=document.createElement("tr"); fr.className="addrow";
+  const td=document.createElement("td"); td.colSpan=4; td.appendChild(f.wrap); fr.appendChild(td);
+  tr.after(fr);
+  f.cancel.onclick=()=>fr.remove();
+  f.save.onclick=()=>saveAdd(f,()=>fr.remove());
+  f.nm.focus();
+}
+function openAddPanel(){
+  const old=document.querySelector("tr.addrow"); if(old)old.remove();
+  if(panelForm) return;
+  const panel=document.getElementById("addPanel");
+  const f=makeAddForm(nextFreeMin());
+  panelForm=f;
+  panel.innerHTML=""; panel.classList.remove("hide"); panel.appendChild(f.wrap);
+  f.cancel.onclick=()=>closeAddPanel();
+  f.save.onclick=()=>saveAdd(f,()=>closeAddPanel());
+  f.nm.focus();
+}
+function closeAddPanel(){
+  if(!panelForm) return;
+  const panel=document.getElementById("addPanel");
+  panel.innerHTML=""; panel.classList.add("hide"); panelForm=null;
+}
+document.getElementById("addBooking").onclick=()=>{ panelForm?closeAddPanel():openAddPanel(); };
+async function saveAdd(f,onDone){
   const k=key(selDate);
+  const tv=(f.tm.value||"").trim();
+  const m=/^\d{2}:\d{2}$/.test(tv)?(parseInt(tv.slice(0,2),10)*60+parseInt(tv.slice(3,5),10)):NaN;
   const name=f.nm.value.trim();
   const phone=f.ph.value.replace(/\D/g,"");
   const players=parseInt(f.sel.value,10)||1;
   const others=Array.prototype.map.call(f.others.querySelectorAll("input"),i=>i.value.trim()).filter(Boolean);
   f.err.textContent="";
+  if(isNaN(m)){ f.err.textContent="Pick a tee time."; f.tm.focus(); return; }
   if(!name){ f.err.textContent="Enter the player's name."; f.nm.focus(); return; }
   if(phone && phone.length<9){ f.err.textContent="That mobile number looks short. Leave it empty for a walk-in."; f.ph.focus(); return; }
   f.save.disabled=true; f.save.textContent="Saving...";
@@ -328,8 +375,8 @@ async function saveAdd(m,f){
     pushed=await db.ref("bookings/"+k+"/"+m).push(rec);
     try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
     if(phone){ try{ await db.ref("lookups/"+phone+"/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){} }
-    const fr=document.querySelector("tr.addrow"); if(fr)fr.remove();
-    flash("Booking added · ref "+code);
+    if(onDone) onDone();
+    flash("Booking added · "+fmt(m)+" · ref "+code);
   }catch(e){
     if(claimed && !pushed){ try{ await db.ref("counts/"+k+"/"+m).set(null); }catch(_){} }
     f.err.textContent=e.message||"Could not save the booking.";
