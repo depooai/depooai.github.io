@@ -66,6 +66,44 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
 .addform .others{display:flex;gap:10px;flex-wrap:wrap}
 .addform .actions{display:flex;gap:8px;margin-left:auto}
 .addform .err{flex-basis:100%;color:var(--red);font-size:12px}
+@media (max-width:520px){
+  header{padding:10px 12px}
+  .brand{gap:8px}
+  .logo{width:34px;height:34px}
+  header h1{font-size:15px;line-height:1.15}
+  header p{font-size:10px;margin-top:1px;max-width:118px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  header .right{gap:6px}
+  #who{font-size:10px;max-width:88px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  header button{font-size:11px;padding:5px 8px}
+  main{padding:8px}
+  .card{padding:10px;border-radius:14px}
+  h2{font-size:15px}
+  .bar{gap:6px}
+  .bar .day{font-size:13px;flex-basis:100%}
+  .pill{padding:5px 9px;font-size:12px}
+  table{table-layout:fixed;width:100%;font-size:12px}
+  th{padding:4px 4px;font-size:10px}
+  td{padding:4px 4px}
+  th:nth-child(1),td.tm{width:60px!important}
+  th:nth-child(2),td.cnt{width:46px!important}
+  th:nth-child(4),td.act{width:66px!important}
+  .tm{font-size:11px;white-space:normal}
+  .tm .ref{display:block;font-size:10px}
+  .cnt{font-size:10.5px}
+  .act{white-space:normal}
+  .act .pill{display:block;width:100%;padding:3px 4px;font-size:10px;line-height:1.25;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .act .pill+.pill{margin-left:0;margin-top:4px}
+  .bk{gap:4px}
+  .bk .nm{white-space:normal;word-break:break-word;font-size:12px}
+  .bk .note,.bk .ref,.bk .players{font-size:11px}
+  .x{width:22px;height:22px}
+  select.sel{font-size:12px}
+  .act .pill{padding:3px 7px;font-size:11px}
+  .act .pill+.pill{margin-left:4px}
+  .addform label{width:100%}
+  .addform .in{width:100%}
+  .addform .actions{margin-left:0}
+}
 @media print{
   header,.dates,.bar button,.x,select.sel,#loginWrap{display:none!important}
   body{background:#fff}
