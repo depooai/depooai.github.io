@@ -109,7 +109,7 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
         <span class="day" id="dayLabel"></span>
         <button class="pill" id="addBooking">+ Add booking</button>
         <button class="pill" id="closeDay">Close this day</button>
-        <button class="pill" id="bookRange">Book a range</button>
+        <button class="pill" id="bookRange">Book tournament</button>
         <button class="pill" id="printDay">Print</button>
         <button class="pill" id="recalc">Recalculate</button>
         <span id="saved" style="font-size:12px;color:var(--muted);margin-left:auto"></span>
@@ -446,6 +446,8 @@ function openRangePanel(){
   closeAddPanel();
   if(rangeForm) return;
   const panel=document.getElementById("rangePanel");
+  const head=document.createElement("div"); head.style.cssText="font-weight:700;font-size:13px;margin-bottom:8px"; head.textContent="Book tournament";
+  panel.innerHTML=""; panel.appendChild(head);
   const wrap=document.createElement("div"); wrap.className="addform";
   const field=(labelText,el)=>{ const l=document.createElement("label"); l.appendChild(document.createTextNode(labelText)); l.appendChild(el); return l; };
   const from=document.createElement("input"); from.className="in"; from.placeholder="07:00"; from.value="07:00"; from.autocomplete="off"; from.style.width="85px";
@@ -473,7 +475,7 @@ function openRangePanel(){
   wrap.appendChild(info);
   wrap.appendChild(err);
   rangeForm={from:from,to:to,nm:nm,pl:pl,ph:ph,others:others,info:info,err:err,save:save};
-  panel.innerHTML=""; panel.classList.remove("hide"); panel.appendChild(wrap);
+  panel.classList.remove("hide"); panel.appendChild(wrap);
   refresh();
   cancel.onclick=()=>closeRangePanel();
   save.onclick=()=>saveRange(rangeForm);
