@@ -93,6 +93,7 @@ input:focus{outline:none;border-color:var(--green2)}
       <input id="nm" autocomplete="name" placeholder="Your full name">
       <label for="ph">Mobile number</label>
       <input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+      <div id="othersWrap"></div>
     </section>
     <div class="summary" id="summary"></div>
     <button id="book">Book this tee time</button>
@@ -152,6 +153,7 @@ if(!demo){ firebase.initializeApp(FIREBASE_CONFIG); db=firebase.database(); }
 if(demo){ document.getElementById("warn").style.display="block"; }
 
 let days=[],selDay=0,selTime=null,selPl=1,counts={},selDate=new Date();
+function buildStrip(from){days=[];const b=new Date(from);b.setHours(0,0,0,0);for(let i=0;i<14;i++){const d=new Date(b);d.setDate(d.getDate()+i);days.push(d)}}
 const today=new Date();today.setHours(0,0,0,0);
 for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
 selDate=new Date(days[0]);
@@ -162,8 +164,10 @@ function setupPicker(){const el=document.getElementById('datePick');
   el.onchange=()=>{const v=el.value;if(!v)return;const p=v.split('-').map(Number);
     const nd=new Date(p[0],p[1]-1,p[2]);nd.setHours(0,0,0,0);
     if(nd<today){alert('Pick a date from today onwards.');el.value=iso(selDate);return;}
-    selDate=nd;selTime=null;const idx=days.findIndex(x=>key(x)===key(nd));selDay=idx;
-    renderDates();watchDay(key(nd));renderSummary();};
+    selDate=nd;selTime=null;
+    let idx=days.findIndex(x=>key(x)===key(nd));
+    if(idx<0){ buildStrip(nd); idx=0; }
+    selDay=idx; renderDates();watchDay(key(nd));renderSummary();};
 }
 
 /* ====== storage ====== */
@@ -200,9 +204,11 @@ async function placeBooking(k,m,players,details){
   if(!res.committed) return {ok:false};
   for(let i=0;i<6;i++){ const s2=await db.ref("codes/"+code).get(); if(!s2.exists()) break;
     code=String(Math.floor(1000+Math.random()*9000)); }
-  const pushed=await db.ref("bookings/"+k+"/"+m).push({
-    name:details.name, phone:String(details.phone).replace(/\D/g,""), players:players, code:code, at:Date.now()
-  });
+  const rec={name:details.name, phone:String(details.phone).replace(/\D/g,""), players:players, code:code, at:Date.now()};
+  if(details.others && details.others.length) rec.others=details.others;
+  let pushed;
+  try{ pushed=await db.ref("bookings/"+k+"/"+m).push(rec); }
+  catch(e){ if(rec.others){ delete rec.others; pushed=await db.ref("bookings/"+k+"/"+m).push(rec); } else throw e; }
   try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
   return {ok:true,code};
 }
@@ -213,7 +219,9 @@ function renderDates(){
   days.forEach((d,i)=>{
     const b=document.createElement("button");
     b.className="date"+(key(d)===key(selDate)?" on":"");
-    b.innerHTML="<b>"+(i===0?"Today":i===1?"Tomorrow":EN_D[d.getDay()])+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
+    const tm=new Date(today);tm.setDate(tm.getDate()+1);
+    const lbl=(key(d)===key(today))?"Today":(key(d)===key(tm))?"Tomorrow":EN_D[d.getDay()];
+    b.innerHTML="<b>"+lbl+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
     b.onclick=()=>{selDay=i;selDate=new Date(d);selTime=null;document.getElementById('datePick').value=iso(selDate);renderDates();watchDay(key(d));renderSummary()};
     box.appendChild(b);
   });
@@ -242,12 +250,23 @@ function renderSlots(){
     box.appendChild(b);
   });
 }
+let otherNames=["","",""];
+function renderOthers(){
+  const w=document.getElementById("othersWrap"); if(!w) return;
+  w.innerHTML="";
+  for(let i=0;i<selPl-1;i++){
+    const lab=document.createElement("label"); lab.textContent="Player "+(i+2)+" name (optional)";
+    const inp=document.createElement("input"); inp.value=otherNames[i]||""; inp.placeholder="Name";
+    inp.oninput=()=>{otherNames[i]=inp.value};
+    w.appendChild(lab); w.appendChild(inp);
+  }
+}
 function renderPlayers(){
   const box=document.getElementById("players");box.innerHTML="";
   for(let i=1;i<=MAX_PLAYERS;i++){
     const b=document.createElement("button");
     b.className="pl"+(selPl===i?" on":"");b.textContent=i;
-    b.onclick=()=>{selPl=i;renderPlayers();renderSummary()};
+    b.onclick=()=>{selPl=i;renderPlayers();renderOthers();renderSummary()};
     box.appendChild(b);
   }
 }
@@ -301,7 +320,8 @@ document.getElementById("book").onclick=async()=>{
   if(ph.replace(/\D/g,"").length<10){alert("Please enter a full mobile number.");return}
   const d=selDate,k=key(d);
   const btn=document.getElementById("book");btn.disabled=true;btn.textContent="Booking...";
-  const r=await placeBooking(k,selTime,selPl,{name:nm,phone:ph});
+  const others=otherNames.slice(0,selPl-1).map(x=>String(x||"").trim()).filter(Boolean);
+  const r=await placeBooking(k,selTime,selPl,{name:nm,phone:ph,others:others});
   btn.textContent="Book this tee time";
   if(!r.ok){alert("That tee time has just been taken. Please pick another one.");btn.disabled=false;renderSlots();return}
   document.getElementById("code").textContent=r.code;
