@@ -58,6 +58,12 @@ input:focus{outline:none;border-color:var(--green2)}
   #doCancel{width:100%;border:0;border-radius:16px;padding:15px;margin-top:14px;font-size:17px;font-weight:800;color:#fff;background:linear-gradient(#1b7a4b,#0f5132);font-family:inherit;box-shadow:0 6px 0 rgba(15,81,50,.22);cursor:pointer}
   #doCancel:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(15,81,50,.22)}
   #cancelMsg{margin-top:10px;color:#14532d;font-weight:600;min-height:18px}
+  #myBox{margin-bottom:14px}
+  .myrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
+  .myrow:last-child{border-bottom:none}
+  .mini{border:1.5px solid #14532d;background:#fff;color:#14532d;border-radius:10px;padding:7px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+  #findMine{width:100%;border:0;border-radius:16px;padding:14px;margin-top:12px;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(#1b7a4b,#0f5132);font-family:inherit;box-shadow:0 6px 0 rgba(15,81,50,.22);cursor:pointer}
+  #findMine:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(15,81,50,.22)}
 </style>
 </head>
 <body>
@@ -72,6 +78,27 @@ input:focus{outline:none;border-color:var(--green2)}
 </header>
 
 <main>
+  <div id="myBox" class="card">
+    <h2>Your bookings</h2>
+    <label for="myph">Mobile number you booked with</label>
+    <input id="myph" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
+    <button id="findMine">Show my bookings</button>
+    <div id="myList"></div>
+    <div class="hint" id="myHint">Enter your number to see the tee times you booked.</div>
+    <button id="showCancel" class="linkbtn">Booked with another number? Cancel with a reference</button>
+    <div id="cancelBox" style="display:none">
+      <section class="card">
+        <h2>Cancel a booking</h2>
+        <label for="ccode">Booking reference</label>
+        <input id="ccode" inputmode="numeric" maxlength="4" placeholder="4-digit reference">
+        <label for="cph">Mobile number you booked with</label>
+        <input id="cph" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
+        <button id="doCancel">Cancel this booking</button>
+        <div id="cancelMsg" class="hint"></div>
+      </section>
+    </div>
+  </div>
+
   <div id="form">
     <div class="warn" id="warn">Demo mode: bookings are saved on this device only until the database is connected.</div>
     <section class="card">
@@ -108,20 +135,6 @@ input:focus{outline:none;border-color:var(--green2)}
     <div class="hint">Show this reference at the pro shop.</div>
   </div>
 
-  <div id="cancelWrap">
-    <button id="showCancel" class="linkbtn">Cancel a booking</button>
-    <div id="cancelBox" style="display:none">
-      <section class="card">
-        <h2>Cancel a booking</h2>
-        <label for="ccode">Booking reference</label>
-        <input id="ccode" inputmode="numeric" maxlength="4" placeholder="4-digit reference">
-        <label for="cph">Mobile number you booked with</label>
-        <input id="cph" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
-        <button id="doCancel">Cancel this booking</button>
-        <div id="cancelMsg" class="hint"></div>
-      </section>
-    </div>
-  </div>
 </main>
 
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -210,6 +223,7 @@ async function placeBooking(k,m,players,details){
   try{ pushed=await db.ref("bookings/"+k+"/"+m).push(rec); }
   catch(e){ if(rec.others){ delete rec.others; pushed=await db.ref("bookings/"+k+"/"+m).push(rec); } else throw e; }
   try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
+  try{ await db.ref("lookups/"+String(details.phone).replace(/\D/g,"")+"/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
   return {ok:true,code};
 }
 
@@ -280,6 +294,59 @@ function renderSummary(){
   document.getElementById("book").disabled=(selTime===null||closedDay);
 }
 
+/* ====== my bookings by mobile number ====== */
+const LSKEY="ng_me";
+function loadMe(){try{return JSON.parse(localStorage.getItem(LSKEY)||"null")}catch(e){return null}}
+function saveMe(o){try{localStorage.setItem(LSKEY,JSON.stringify(o))}catch(e){}}
+function rememberMe(nm,ph){
+  const me=loadMe()||{}; me.name=nm; me.phone=String(ph).replace(/\D/g,""); saveMe(me);
+}
+function mineRows(list,rows,ph){
+  list.innerHTML="";
+  rows.forEach(r=>{
+    const dd=new Date(r.d+"T00:00:00");
+    const row=document.createElement("div"); row.className="myrow";
+    const span=document.createElement("span");
+    span.innerHTML="<b>"+EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()]+"</b> &middot; "+fmt(r.t)+" &middot; ref "+r.code;
+    const btn=document.createElement("button"); btn.className="mini"; btn.textContent="Cancel";
+    btn.onclick=()=>cancelMine(r,r.code,ph);
+    row.appendChild(span); row.appendChild(btn); list.appendChild(row);
+  });
+}
+async function findMine(){
+  const hint=document.getElementById("myHint"), list=document.getElementById("myList");
+  const ph=document.getElementById("myph").value.replace(/\D/g,"");
+  list.innerHTML="";
+  if(ph.length<10){ hint.textContent="Enter the full mobile number you booked with."; return; }
+  if(demo){ hint.textContent="Looking up bookings is not available in demo mode."; return; }
+  hint.textContent="Looking up your bookings...";
+  let data=null;
+  try{ const s1=await db.ref("lookups/"+ph).get(); data=s1.val(); }catch(e){ data=null; }
+  if(!data){ hint.textContent="No bookings found for that number."; return; }
+  const rows=[];
+  for(const code of Object.keys(data)){
+    const e=data[code]; if(!e||!e.d) continue;
+    let c=null; try{ const s2=await db.ref("codes/"+code).get(); c=s2.val(); }catch(err){ c=null; }
+    if(!c||c.cancelled){ try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(err){} continue; }
+    rows.push({code:String(code),d:e.d,t:e.t,id:c.id});
+  }
+  if(!rows.length){ hint.textContent="No bookings found for that number."; return; }
+  hint.textContent="";
+  rows.sort((a,b)=> a.d===b.d ? a.t-b.t : (a.d<b.d?-1:1));
+  mineRows(list,rows,ph);
+}
+async function cancelMine(rec,code,ph){
+  if(!confirm("Cancel your tee time on this date?"))return;
+  try{
+    await db.ref("bookings/"+rec.d+"/"+rec.t+"/"+rec.id).update({cancelled:true,cancelAt:Date.now(),phone:ph});
+    await db.ref("counts/"+rec.d+"/"+rec.t).set(null);
+    try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
+    try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(e){}
+    if(selDate&&key(selDate)===rec.d) watchDay(rec.d);
+    await findMine();
+  }catch(e){ alert("Could not cancel right now. Please call the pro shop."); }
+}
+
 document.getElementById("showCancel").onclick=()=>{
   const b=document.getElementById("cancelBox");
   b.style.display=(b.style.display==="none"?"block":"none");
@@ -307,6 +374,7 @@ document.getElementById("doCancel").onclick=async()=>{
     }
     await db.ref("counts/"+c.d+"/"+c.t).set(null);
     try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
+    try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
     msg.textContent="Your tee time is cancelled and the slot is free again.";
     document.getElementById("ccode").value="";document.getElementById("cph").value="";
     if(selDate&&key(selDate)===c.d) watchDay(c.d);
@@ -328,9 +396,17 @@ document.getElementById("book").onclick=async()=>{
   document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(selTime)+" &mdash; "+selPl+" player"+(selPl>1?"s":"")+" &mdash; 9 holes";
   document.getElementById("form").style.display="none";
   document.getElementById("done").style.display="block";
+  rememberMe(nm,ph);
+  document.getElementById("myph").value=ph.replace(/\D/g,"");
+  findMine();
 };
 
 setupPicker();renderDates();renderPlayers();watchDay(key(selDate));renderSummary();
+(function(){
+  const me=loadMe();
+  if(me&&me.phone){ document.getElementById("myph").value=me.phone; findMine(); }
+})();
+document.getElementById("findMine").onclick=findMine;
 </script>
 </body>
 </html>
