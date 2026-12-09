@@ -17,6 +17,9 @@ header p{margin:4px 0 0;opacity:.85;font-size:14px}
 main{max-width:760px;margin:-14px auto 40px;padding:0 14px}
 .card{background:#fff;border-radius:20px;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px rgba(15,81,50,.08);border:1px solid var(--line)}
 .card h2{margin:0 0 12px;font-size:17px;color:var(--green)}
+.pick{margin-top:10px;display:flex;gap:8px;align-items:center}
+.pick input{flex:1;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;font:inherit;font-size:15px;background:#fdfdfb;color:var(--ink)}
+.pick label{font-size:13px;color:var(--muted);margin:0}
 .dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .date{flex:0 0 auto;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:9px 13px;cursor:pointer;text-align:center;font-family:inherit;color:var(--ink)}
 .date b{display:block;font-size:15px}
@@ -65,6 +68,7 @@ input:focus{outline:none;border-color:var(--green2)}
     <div class="warn" id="warn">Demo mode: bookings are saved on this device only until the database is connected.</div>
     <section class="card">
       <h2>1. Choose a date</h2>
+      <div class="pick"><label for="datePick">Calendar</label><input type="date" id="datePick"></div>
       <div class="dates" id="dates"></div>
     </section>
     <section class="card">
@@ -121,9 +125,20 @@ let db=null, demo=!FIREBASE_CONFIG;
 if(!demo){ firebase.initializeApp(FIREBASE_CONFIG); db=firebase.database(); }
 if(demo){ document.getElementById("warn").style.display="block"; }
 
-let days=[],selDay=0,selTime=null,selPl=1,counts={};
+let days=[],selDay=0,selTime=null,selPl=1,counts={},selDate=new Date();
 const today=new Date();today.setHours(0,0,0,0);
 for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
+selDate=new Date(days[0]);
+const MAX_DAYS=90;
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function setupPicker(){const el=document.getElementById('datePick');const mx=new Date(today);mx.setDate(mx.getDate()+MAX_DAYS);
+  el.min=iso(today);el.max=iso(mx);el.value=iso(selDate);
+  el.onchange=()=>{const v=el.value;if(!v)return;const p=v.split('-').map(Number);
+    const nd=new Date(p[0],p[1]-1,p[2]);nd.setHours(0,0,0,0);
+    if(nd<today||nd>mx){alert('Pick a date between today and '+MAX_DAYS+' days ahead.');el.value=iso(selDate);return;}
+    selDate=nd;selTime=null;const idx=days.findIndex(x=>key(x)===key(nd));selDay=idx;
+    renderDates();watchDay(key(nd));renderSummary();};
+}
 
 /* ====== storage ====== */
 function demoGet(k){try{return JSON.parse(localStorage.getItem("ng_counts")||"{}")[k]||{}}catch(e){return{}}}
@@ -168,15 +183,15 @@ function renderDates(){
   const box=document.getElementById("dates");box.innerHTML="";
   days.forEach((d,i)=>{
     const b=document.createElement("button");
-    b.className="date"+(i===selDay?" on":"");
+    b.className="date"+(key(d)===key(selDate)?" on":"");
     b.innerHTML="<b>"+(i===0?"Today":i===1?"Tomorrow":EN_D[d.getDay()])+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
-    b.onclick=()=>{selDay=i;selTime=null;renderDates();watchDay(key(d));renderSummary()};
+    b.onclick=()=>{selDay=i;selDate=new Date(d);selTime=null;document.getElementById('datePick').value=iso(selDate);renderDates();watchDay(key(d));renderSummary()};
     box.appendChild(b);
   });
 }
 function renderSlots(){
   const box=document.getElementById("slots");box.innerHTML="";
-  const d=days[selDay],end=lastMin(d);
+  const d=selDate,end=lastMin(d);
   if(closedDay){
     box.innerHTML='<div class="err" style="color:#0f5132">The course is closed on this date.</div>';
     selTime=null; renderSummary();
@@ -203,7 +218,7 @@ function renderPlayers(){
   }
 }
 function renderSummary(){
-  const d=days[selDay],parts=[];
+  const d=selDate,parts=[];
   parts.push("<b>Date:</b> "+EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]);
   parts.push("<b>Tee time:</b> "+(selTime===null?"not selected yet":fmt(selTime)));
   parts.push("<b>Players:</b> "+selPl);
@@ -217,7 +232,7 @@ document.getElementById("book").onclick=async()=>{
   const ph=document.getElementById("ph").value.trim();
   if(!nm){alert("Please enter your name.");return}
   if(ph.replace(/\D/g,"").length<10){alert("Please enter a full mobile number.");return}
-  const d=days[selDay],k=key(d);
+  const d=selDate,k=key(d);
   const btn=document.getElementById("book");btn.disabled=true;btn.textContent="Booking...";
   const r=await placeBooking(k,selTime,selPl,{name:nm,phone:ph});
   btn.textContent="Book this tee time";
@@ -228,7 +243,7 @@ document.getElementById("book").onclick=async()=>{
   document.getElementById("done").style.display="block";
 };
 
-renderDates();renderPlayers();watchDay(key(days[0]));renderSummary();
+setupPicker();renderDates();renderPlayers();watchDay(key(selDate));renderSummary();
 </script>
 </body>
 </html>

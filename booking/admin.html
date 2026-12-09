@@ -17,6 +17,9 @@ header .right{margin-left:auto;display:flex;gap:8px;align-items:center}
 header button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
 main{max-width:900px;margin:0 auto;padding:14px}
 .card{background:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px rgba(15,81,50,.08);border:1px solid var(--line)}
+.pick{margin-top:10px;display:flex;gap:8px;align-items:center}
+.pick input{flex:1;border:1.5px solid var(--line);border-radius:12px;padding:9px 12px;font:inherit;font-size:15px;background:#fdfdfb}
+.pick label{font-size:13px;color:var(--muted)}
 .dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .date{flex:0 0 auto;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;cursor:pointer;text-align:center;font:inherit;color:var(--ink)}
 .date b{display:block;font-size:14px}
@@ -82,6 +85,7 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
 
   <div id="app" class="hide">
     <div class="card">
+      <div class="pick"><label for="datePick">Calendar</label><input type="date" id="datePick"></div>
       <div class="dates" id="dates"></div>
     </div>
     <div class="card">
@@ -122,9 +126,17 @@ const EN_M=["January","February","March","April","May","June","July","August","S
 const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-let days=[],selDay=0,counts={},books={},closed=false,dayRefs=[];
+let days=[],selDay=0,counts={},books={},closed=false,dayRefs=[],selDate=new Date();
 const today=new Date();today.setHours(0,0,0,0);
 for(let i=0;i<31;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
+selDate=new Date(days[0]);
+function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function setupPicker(){const el=document.getElementById('datePick');
+  const mn=new Date(today);mn.setDate(mn.getDate()-60);const mx=new Date(today);mx.setDate(mx.getDate()+365);
+  el.min=iso(mn);el.max=iso(mx);el.value=iso(selDate);
+  el.onchange=()=>{const v=el.value;if(!v)return;const p=v.split('-').map(Number);
+    const nd=new Date(p[0],p[1]-1,p[2]);nd.setHours(0,0,0,0);selDate=nd;
+    selDay=days.findIndex(x=>key(x)===key(nd));renderDates();watch();};}
 
 /* ---------- auth ---------- */
 auth.onAuthStateChanged(u=>{
@@ -133,7 +145,7 @@ auth.onAuthStateChanged(u=>{
     document.getElementById("logout").classList.remove("hide");
     document.getElementById("loginWrap").classList.add("hide");
     document.getElementById("app").classList.remove("hide");
-    renderDates(); watch();
+    setupPicker(); renderDates(); watch();
   }else{
     document.getElementById("who").textContent="";
     document.getElementById("logout").classList.add("hide");
@@ -160,7 +172,7 @@ document.getElementById("logout").onclick=()=>auth.signOut();
 /* ---------- data ---------- */
 function watch(){
   dayRefs.forEach(r=>r.off()); dayRefs=[];
-  const k=key(days[selDay]);
+  const k=key(selDate);
   counts={}; books={}; closed=false; render();
   const r1=db.ref("counts/"+k), r2=db.ref("bookings/"+k), r3=db.ref("closed/"+k);
   r1.on("value",s=>{counts=s.val()||{};render()},e=>alert("Counts: "+e.message));
@@ -172,14 +184,14 @@ function renderDates(){
   const box=document.getElementById("dates");box.innerHTML="";
   days.forEach((d,i)=>{
     const b=document.createElement("button");
-    b.className="date"+(i===selDay?" on":"");
+    b.className="date"+(key(d)===key(selDate)?" on":"");
     b.innerHTML="<b>"+(i===0?"Today":i===1?"Tomorrow":EN_D[d.getDay()])+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
-    b.onclick=()=>{selDay=i;renderDates();watch()};
+    b.onclick=()=>{selDay=i;selDate=new Date(d);document.getElementById('datePick').value=iso(selDate);renderDates();watch()};
     box.appendChild(b);
   });
 }
 function render(){
-  const d=days[selDay];
+  const d=selDate;
   document.getElementById("dayLabel").textContent=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()];
   const cd=document.getElementById("closeDay");
   cd.textContent=closed?"Day is closed — reopen":"Close this day";
@@ -231,13 +243,13 @@ function render(){
   }
 }
 async function setCount(m,v){
-  const k=key(days[selDay]);
+  const k=key(selDate);
   try{ await db.ref("counts/"+k+"/"+m).set(v); flash("Saved"); }
   catch(e){ alert(e.message); }
 }
 async function cancelBooking(m,b){
   if(!confirm("Cancel "+(b.name||"this booking")+" at "+fmt(m)+"?"))return;
-  const k=key(days[selDay]);
+  const k=key(selDate);
   try{
     if(b.k) await db.ref("bookings/"+k+"/"+m+"/"+b.k).remove();
     await db.ref("counts/"+k+"/"+m).set(null);
@@ -245,7 +257,7 @@ async function cancelBooking(m,b){
   }catch(e){ alert(e.message); }
 }
 async function setPlayers(m,b,val){
-  const k=key(days[selDay]);
+  const k=key(selDate);
   try{
     await db.ref("bookings/"+k+"/"+m+"/"+b.k).update({players:val});
     await db.ref("counts/"+k+"/"+m).set(val);
@@ -253,14 +265,14 @@ async function setPlayers(m,b,val){
   }catch(e){ alert(e.message); }
 }
 document.getElementById("closeDay").onclick=async()=>{
-  const k=key(days[selDay]);
+  const k=key(selDate);
   if(!closed && !confirm("Close the whole day? Players will not be able to book any tee time that day."))return;
   try{ await db.ref("closed/"+k).set(closed?null:true); flash(closed?"Reopened":"Day closed"); }
   catch(e){ alert(e.message); }
 };
 document.getElementById("recalc").onclick=async()=>{
   if(!confirm("Rebuild the player counts for this day from the booking list?"))return;
-  const k=key(days[selDay]); const out={};
+  const k=key(selDate); const out={};
   Object.keys(books).forEach(m=>{
     const first=Object.values(books[m])[0];
     if(first) out[m]=Math.min(MAX,first.players||1);
