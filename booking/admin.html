@@ -45,6 +45,7 @@ tr.full td{background:#fdf3f2}
 .bk .nm{font-weight:600}
 .bk .note{color:var(--muted);font-size:12px}
 .bk .ref{color:var(--muted);font-size:12px}
+.bk .players{color:#14532d;font-size:13px;font-weight:600}
 .x{border:0;background:#fbeceb;color:var(--red);border-radius:8px;width:24px;height:24px;cursor:pointer;font:inherit;line-height:1}
 select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:inherit;font-size:13px;background:#fff}
 .login{max-width:380px;margin:60px auto}
@@ -226,7 +227,7 @@ function render(){
         x.onclick=()=>cancelBooking(m,b);
         row.innerHTML="<span class='nm'>"+esc(b.name||"—")+"</span>";
         row.appendChild(sel);
-        if(b.others && b.others.length) row.insertAdjacentHTML("beforeend","<span class='note'>"+esc(b.others.join(", "))+"</span>");
+        if(b.others && b.others.length) row.insertAdjacentHTML("beforeend","<span class='players'>+ "+esc(b.others.join(" + "))+"</span>");
         if(b.note) row.insertAdjacentHTML("beforeend","<span class='note'>"+esc(b.note)+"</span>");
         if(b.code) row.insertAdjacentHTML("beforeend","<span class='ref'>#"+esc(b.code)+"</span>");
         if(b.phone) row.insertAdjacentHTML("beforeend","<span class='ref'>"+esc(b.phone)+"</span>");

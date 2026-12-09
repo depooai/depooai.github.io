@@ -404,7 +404,10 @@ document.getElementById("book").onclick=async()=>{
 setupPicker();renderDates();renderPlayers();watchDay(key(selDate));renderSummary();
 (function(){
   const me=loadMe();
-  if(me&&me.phone){ document.getElementById("myph").value=me.phone; findMine(); }
+  if(!me) return;
+  if(me.phone){ document.getElementById("myph").value=me.phone; document.getElementById("ph").value=me.phone; }
+  if(me.name){ document.getElementById("nm").value=me.name; }
+  if(me.phone){ findMine(); }
 })();
 document.getElementById("findMine").onclick=findMine;
 </script>
