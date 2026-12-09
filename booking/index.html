@@ -72,6 +72,13 @@ input:focus{outline:none;border-color:var(--green2)}
   .myrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line);font-size:15px}
   .myrow:last-child{border-bottom:none}
   .mini{border:1.5px solid #14532d;background:#fff;color:#14532d;border-radius:10px;padding:7px 12px;font:inherit;font-size:14px;font-weight:700;cursor:pointer;white-space:nowrap}
+  .mygroup{padding:10px 0;border-bottom:1px solid var(--line)}
+  .mygroup:last-child{border-bottom:none}
+  .myhead{font-size:15px;margin-bottom:6px}
+  .myitem{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:4px 0}
+  .myitem .mt{font-weight:700;font-size:15px}
+  .cancelall{display:block;width:100%;margin-top:8px;border:1.5px solid #a8342a;background:#fff;color:#a8342a;border-radius:10px;padding:9px 10px;font:inherit;font-size:14px;font-weight:700;cursor:pointer}
+  #cancelList{margin-top:10px}
   #findMine{width:100%;border:0;border-radius:16px;padding:14px;margin-top:12px;font-size:16px;font-weight:800;color:#fff;background:linear-gradient(#1b7a4b,#0f5132);font-family:inherit;box-shadow:0 6px 0 rgba(15,81,50,.22);cursor:pointer}
   #findMine:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(15,81,50,.22)}
 </style>
@@ -141,7 +148,8 @@ input:focus{outline:none;border-color:var(--green2)}
         <input id="ccode" inputmode="numeric" maxlength="4" placeholder="4-digit reference">
         <label for="cph">Mobile number you booked with</label>
         <input id="cph" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
-        <button id="doCancel">Cancel this booking</button>
+        <button id="doCancel">Find this booking</button>
+        <div id="cancelList"></div>
         <div id="cancelMsg" class="hint"></div>
       </section>
     </div>
@@ -248,7 +256,9 @@ async function placeGroupBooking(k,times,players,details){
   const cRec={d:k,t:booked[0].t,id:booked[0].id,at:Date.now()};
   if(booked.length>1){ cRec.grp=booked.length; cRec.times=timesMap; }
   try{ await db.ref("codes/"+code).set(cRec); }catch(e){}
-  try{ await db.ref("lookups/"+phone+"/"+code).set({d:k,t:booked[0].t,id:booked[0].id,at:Date.now()}); }catch(e){}
+  const look={d:k,t:booked[0].t,id:booked[0].id,at:Date.now()};
+  if(booked.length>1) look.times=timesMap;
+  try{ await db.ref("lookups/"+phone+"/"+code).set(look); }catch(e){}
   return {ok:true,code:code,booked:booked,lost:lost};
 }
 
@@ -368,18 +378,42 @@ function saveMe(o){try{localStorage.setItem(LSKEY,JSON.stringify(o))}catch(e){}}
 function rememberMe(nm,ph){
   const me=loadMe()||{}; me.name=nm; me.phone=String(ph).replace(/\D/g,""); saveMe(me);
 }
+function slotRow(rec,code,ph,m){
+  const row=document.createElement("div"); row.className="myitem";
+  const t=document.createElement("span"); t.className="mt"; t.textContent=fmt(m);
+  const btn=document.createElement("button"); btn.className="mini"; btn.textContent="Cancel";
+  btn.onclick=()=>cancelSlot(rec,code,ph,m);
+  row.appendChild(t); row.appendChild(btn);
+  return row;
+}
+function cancelAllBtn(rec,code,ph,n){
+  const b=document.createElement("button"); b.className="cancelall";
+  b.textContent=n>1?("Cancel all "+n+" tee times"):"Cancel this tee time";
+  b.onclick=()=>cancelAll(rec,code,ph);
+  return b;
+}
 function mineRows(list,rows,ph){
   list.innerHTML="";
   rows.forEach(r=>{
     const dd=new Date(r.d+"T00:00:00");
-    const row=document.createElement("div"); row.className="myrow";
-    const span=document.createElement("span");
-    const list2=(r.times&&r.times.length)?r.times:[r.t];
-    const tl=list2.map(x=>fmt(x)).join(", ");
-    span.innerHTML="<b>"+EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()]+"</b> &middot; "+tl+" &middot; ref "+r.code+(list2.length>1?(" &middot; "+list2.length+" tee times"):"");
-    const btn=document.createElement("button"); btn.className="mini"; btn.textContent="Cancel";
-    btn.onclick=()=>cancelMine(r,r.code,ph);
-    row.appendChild(span); row.appendChild(btn); list.appendChild(row);
+    const when=EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()];
+    const times=(r.times&&r.times.length)?r.times:[r.t];
+    if(times.length<=1){
+      const row=document.createElement("div"); row.className="myrow";
+      const span=document.createElement("span");
+      span.innerHTML="<b>"+when+"</b> &middot; "+fmt(times[0])+" &middot; ref "+r.code;
+      const btn=document.createElement("button"); btn.className="mini"; btn.textContent="Cancel";
+      btn.onclick=()=>cancelSlot(r,r.code,ph,times[0]);
+      row.appendChild(span); row.appendChild(btn); list.appendChild(row);
+      return;
+    }
+    const box=document.createElement("div"); box.className="mygroup";
+    const head=document.createElement("div"); head.className="myhead";
+    head.innerHTML="<b>"+when+"</b> &middot; ref "+r.code+" &middot; "+times.length+" tee times";
+    box.appendChild(head);
+    times.forEach(m=>box.appendChild(slotRow(r,r.code,ph,m)));
+    box.appendChild(cancelAllBtn(r,r.code,ph,times.length));
+    list.appendChild(box);
   });
 }
 async function findMine(){
@@ -397,7 +431,8 @@ async function findMine(){
     const e=data[code]; if(!e||!e.d) continue;
     let c=null; try{ const s2=await db.ref("codes/"+code).get(); c=s2.val(); }catch(err){ c=null; }
     if(!c||c.cancelled){ try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(err){} continue; }
-    const tl=c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):null;
+    const hasE=!!(e.times&&Object.keys(e.times).length);
+    const tl=hasE?Object.keys(e.times).map(Number).sort((a,b)=>a-b):(c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):null);
     /* a live booking always holds a player count on its slot: if no slot holds one, the booking is gone */
     const slotList=(tl&&tl.length)?tl:[e.t];
     let live=false;
@@ -410,37 +445,104 @@ async function findMine(){
       try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(err){}
       continue;
     }
-    rows.push({code:String(code),d:e.d,t:e.t,id:c.id,times:tl,ids:c.times||null});
+    rows.push({code:String(code),d:e.d,t:e.t,id:c.id,times:tl,ids:hasE?e.times:(c.times||null)});
   }
   if(!rows.length){ hint.textContent="No bookings found for that number."; return; }
   hint.textContent="";
   rows.sort((a,b)=> a.d===b.d ? a.t-b.t : (a.d<b.d?-1:1));
   mineRows(list,rows,ph);
 }
-async function cancelMine(rec,code,ph){
-  const list=(rec.times&&rec.times.length)?rec.times:[rec.t];
-  if(!confirm(list.length>1?("Cancel all "+list.length+" tee times on this date?"):"Cancel your tee time on this date?"))return;
-  let ok=0;
+async function writeLookup(ph,code,d,ids,rest){
+  try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(e){}
+  if(!rest.length) return;
+  const look={d:d,t:rest[0],id:ids[rest[0]],at:Date.now(),times:{}};
+  rest.forEach(x=>{ look.times[x]=ids[x]; });
+  try{ await db.ref("lookups/"+ph+"/"+code).set(look); }catch(e){}
+}
+async function cancelSlot(rec,code,ph,m){
+  const dd=new Date(rec.d+"T00:00:00");
+  const when=EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()];
+  const all=(rec.times&&rec.times.length)?rec.times:[rec.t];
+  const rest=all.filter(x=>x!==m);
+  const tail=rest.length?(rest.length>1?(" Your other "+rest.length+" tee times stay booked."):" Your other tee time stays booked."):"";
+  if(!confirm("Cancel your "+fmt(m)+" tee time on "+when+"?"+tail))return;
+  const id=(rec.ids&&rec.ids[m])?rec.ids[m]:rec.id;
   try{
-    for(const m of list){
-      const id=rec.ids?rec.ids[m]:rec.id;
-      try{ await db.ref("bookings/"+rec.d+"/"+m+"/"+id).update({cancelled:true,cancelAt:Date.now(),phone:ph}); ok++; }catch(e){}
-      try{ await db.ref("counts/"+rec.d+"/"+m).set(null); }catch(e){}
-    }
-    if(!ok){ alert("Could not cancel right now. Please call the pro shop."); return; }
-    try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
-    try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(e){}
-    if(selDate&&key(selDate)===rec.d) watchDay(rec.d);
-    await findMine();
-  }catch(e){ alert("Could not cancel right now. Please call the pro shop."); }
+    await db.ref("bookings/"+rec.d+"/"+m+"/"+id).update({cancelled:true,cancelAt:Date.now(),phone:ph});
+  }catch(e){ alert("Could not cancel that tee time. Please call the pro shop."); return; }
+  try{ await db.ref("counts/"+rec.d+"/"+m).set(null); }catch(e){}
+  const ids=Object.assign({},rec.ids||{}); if(!rec.ids) ids[rec.t]=rec.id;
+  delete ids[m];
+  await writeLookup(ph,code,rec.d,ids,rest);
+  if(!rest.length){ try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){} }
+  if(selDate&&key(selDate)===rec.d) watchDay(rec.d);
+  await findMine();
+  if(cancelBoxState&&cancelBoxState.code===code) await loadCancelTargets(code,ph,document.getElementById("cancelMsg"));
+}
+async function cancelAll(rec,code,ph){
+  const list=(rec.times&&rec.times.length)?rec.times:[rec.t];
+  if(!confirm(list.length>1?("Cancel all "+list.length+" tee times with reference "+code+"? This cannot be undone."):"Cancel your tee time on this date?"))return;
+  let ok=0;
+  for(const m of list){
+    const id=(rec.ids&&rec.ids[m])?rec.ids[m]:rec.id;
+    try{ await db.ref("bookings/"+rec.d+"/"+m+"/"+id).update({cancelled:true,cancelAt:Date.now(),phone:ph}); ok++; }catch(e){}
+    try{ await db.ref("counts/"+rec.d+"/"+m).set(null); }catch(e){}
+  }
+  if(!ok){ alert("Could not cancel right now. Please call the pro shop."); return; }
+  try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
+  try{ await db.ref("lookups/"+ph+"/"+code).remove(); }catch(e){}
+  if(selDate&&key(selDate)===rec.d) watchDay(rec.d);
+  await findMine();
+  if(cancelBoxState&&cancelBoxState.code===code) await loadCancelTargets(code,ph,document.getElementById("cancelMsg"));
+}
+/* ---------- cancel by reference + mobile ---------- */
+let cancelBoxState=null;
+function renderCancelBox(code,digits,rec){
+  const box=document.getElementById("cancelList");
+  box.innerHTML="";
+  const dd=new Date(rec.d+"T00:00:00");
+  const when=EN_D[dd.getDay()]+", "+dd.getDate()+" "+EN_M[dd.getMonth()];
+  const times=(rec.times&&rec.times.length)?rec.times:[rec.t];
+  const head=document.createElement("div"); head.className="myhead";
+  head.innerHTML="<b>"+when+"</b> &middot; ref "+code;
+  box.appendChild(head);
+  times.forEach(m=>box.appendChild(slotRow(rec,code,digits,m)));
+  box.appendChild(cancelAllBtn(rec,code,digits,times.length));
+}
+async function loadCancelTargets(code,digits,msg){
+  const box=document.getElementById("cancelList");
+  box.innerHTML="";
+  let c=null;
+  try{ const cs=await db.ref("codes/"+code).get(); c=cs.val(); }catch(e){ c=null; }
+  if(!c||!c.d){ msg.textContent="No booking found with that reference."; cancelBoxState=null; return; }
+  let e=null; try{ const ls=await db.ref("lookups/"+digits+"/"+code).get(); e=ls.val(); }catch(err){ e=null; }
+  const hasE=!!(e&&e.times&&Object.keys(e.times).length);
+  const times=hasE?Object.keys(e.times).map(Number).sort((a,b)=>a-b):(c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):[c.t]);
+  const ids=hasE?e.times:(c.times||null);
+  const live=[];
+  for(const m of times){
+    try{ const s2=await db.ref("counts/"+c.d+"/"+m).get(); const cv=s2.val(); if(cv!==null&&cv!==undefined&&cv!==0) live.push(m); }catch(err){ live.push(m); }
+  }
+  if(!live.length){
+    msg.textContent="That booking is already cancelled and the slot is free.";
+    try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(err){}
+    try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(err){}
+    cancelBoxState=null;
+    return;
+  }
+  msg.textContent=live.length>1?"Pick the tee time you want to cancel, or cancel them all.":"Press Cancel to give up this tee time.";
+  renderCancelBox(code,digits,{code:code,d:c.d,t:c.t,id:c.id,times:live,ids:ids});
 }
 document.getElementById("showCancel").onclick=()=>{
   const b=document.getElementById("cancelBox");
   b.style.display=(b.style.display==="none"?"block":"none");
   document.getElementById("cancelMsg").textContent="";
+  document.getElementById("cancelList").innerHTML="";
+  cancelBoxState=null;
 };
 document.getElementById("doCancel").onclick=async()=>{
   const msg=document.getElementById("cancelMsg");
+  document.getElementById("cancelList").innerHTML="";
   const code=document.getElementById("ccode").value.trim();
   const ph=document.getElementById("cph").value.replace(/\s/g,"");
   const digits=ph.replace(/\D/g,"");
@@ -449,43 +551,8 @@ document.getElementById("doCancel").onclick=async()=>{
   if(demo){msg.textContent="Cancelling online is not available in demo mode.";return}
   msg.textContent="Checking...";
   try{
-    const cs=await db.ref("codes/"+code).get();
-    const c=cs.val();
-    if(!c||!c.d){msg.textContent="No booking found with that reference.";return}
-    const slots=c.times?Object.keys(c.times).map(Number).sort((a,b)=>a-b):[c.t];
-    if(c.cancelled){
-      try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
-      msg.textContent=slots.length>1?"Those tee times are already cancelled and the slots are free.":"That booking is already cancelled and the slot is free.";
-      document.getElementById("ccode").value="";document.getElementById("cph").value="";
-      if(selDate&&key(selDate)===c.d) watchDay(c.d);
-      return;
-    }
-    let anyLive=false;
-    for(const m of slots){
-      try{ const cs=await db.ref("counts/"+c.d+"/"+m).get(); const cv=cs.val(); if(cv!==null&&cv!==undefined&&cv!==0){ anyLive=true; break; } }
-      catch(e){ anyLive=true; break; }
-    }
-    if(!anyLive){
-      try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
-      try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
-      msg.textContent=slots.length>1?"Those tee times are already cancelled and the slots are free.":"That booking is already cancelled and the slot is free.";
-      document.getElementById("ccode").value="";document.getElementById("cph").value="";
-      if(selDate&&key(selDate)===c.d) watchDay(c.d);
-      return;
-    }
-    let ok=0;
-    for(const m of slots){
-      const id=c.times?c.times[m]:c.id;
-      try{ await db.ref("bookings/"+c.d+"/"+m+"/"+id).update({cancelled:true,cancelAt:Date.now(),phone:digits}); ok++; }catch(e){}
-      try{ await db.ref("counts/"+c.d+"/"+m).set(null); }catch(e){}
-    }
-    if(!ok){ msg.textContent="That reference and mobile number do not match a booking, or it is already cancelled."; return; }
-    try{ await db.ref("codes/"+code).update({cancelled:true}); }catch(e){}
-    try{ await db.ref("lookups/"+digits+"/"+code).remove(); }catch(e){}
-    msg.textContent=slots.length>1?("Your "+slots.length+" tee times are cancelled and the slots are free again."):"Your tee time is cancelled and the slot is free again.";
-    document.getElementById("ccode").value="";document.getElementById("cph").value="";
-    if(selDate&&key(selDate)===c.d) watchDay(c.d);
-    try{ const mp=document.getElementById("myph").value.replace(/\D/g,""); if(mp.length>=10) findMine(); }catch(e){}
+    cancelBoxState={code:code,digits:digits};
+    await loadCancelTargets(code,digits,msg);
   }catch(e){ msg.textContent="Could not cancel right now. Please call the pro shop."; }
 };
 
