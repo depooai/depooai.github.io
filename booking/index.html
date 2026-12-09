@@ -397,14 +397,16 @@ document.getElementById("book").onclick=async()=>{
   const ph=document.getElementById("ph").value.trim();
   if(!nm){alert("Please enter your name.");return}
   if(ph.replace(/\D/g,"").length<10){alert("Please enter a full mobile number.");return}
+  if(selTime===null){alert("Please choose a tee time.");return}
   const d=selDate,k=key(d);
+  const bookedTime=selTime, bookedPl=selPl;   /* capture before the write: the grid clears the selection once the slot is taken */
   const btn=document.getElementById("book");btn.disabled=true;btn.textContent="Booking...";
-  const others=otherNames.slice(0,selPl-1).map(x=>String(x||"").trim()).filter(Boolean);
-  const r=await placeBooking(k,selTime,selPl,{name:nm,phone:ph,others:others});
+  const others=otherNames.slice(0,bookedPl-1).map(x=>String(x||"").trim()).filter(Boolean);
+  const r=await placeBooking(k,bookedTime,bookedPl,{name:nm,phone:ph,others:others});
   btn.textContent="Book this tee time";
   if(!r.ok){alert("That tee time has just been taken. Please pick another one.");btn.disabled=false;renderSlots();return}
   document.getElementById("code").textContent=r.code;
-  document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(selTime)+" &mdash; "+selPl+" player"+(selPl>1?"s":"")+" &mdash; "+(selTime>=lastMin(d)-30?"9 holes":"18 holes");
+  document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(bookedTime)+" &mdash; "+bookedPl+" player"+(bookedPl>1?"s":"")+" &mdash; "+(bookedTime>=lastMin(d)-30?"9 holes":"18 holes");
   document.getElementById("form").style.display="none";
   document.getElementById("done").style.display="block";
   rememberMe(nm,ph);
