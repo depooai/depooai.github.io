@@ -55,6 +55,8 @@ opts.forEach(o=>{const d=document.createElement('div');d.className='card';d.text
 say();startRep();}
 function choose(o,d){if(o===target){stopRep();applause();try{const c=au('cheer1');c.currentTime=0;c.play().catch(()=>{})}catch(e){}setTimeout(()=>play1('ok'+target[2]),1200);d.classList.add('win');stars++;burst();setTimeout(round,4800)}else{oops();play1('retry',250);startRep();d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake')}}
 function burst(){for(let i=0;i<12;i++){const s=document.createElement('div');s.className='star';s.textContent=['⭐','✨','🌟'][i%3];s.style.left=(10+Math.random()*80)+'vw';s.style.top=(50+Math.random()*30)+'vh';s.style.animationDelay=(Math.random()*.3)+'s';document.body.appendChild(s);setTimeout(()=>s.remove(),1700)}}
+document.addEventListener('visibilitychange',()=>{if(document.hidden){stopRep();try{if(cur)cur.pause();for(const k in AUD)AUD[k].pause();if(ctx)ctx.suspend()}catch(e){}}else{try{if(ctx)ctx.resume()}catch(e){}if(target&&document.getElementById('cards'))startRep()}});
+window.addEventListener('pagehide',()=>{stopRep();try{for(const k in AUD)AUD[k].pause()}catch(e){}});
 menu();
 </script>
 </body></html>
