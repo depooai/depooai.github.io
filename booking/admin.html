@@ -227,7 +227,9 @@ function render(){
         x.onclick=()=>cancelBooking(m,b);
         row.innerHTML="<span class='nm'>"+esc(b.name||"—")+"</span>";
         row.appendChild(sel);
-        if(b.others && b.others.length) row.insertAdjacentHTML("beforeend","<span class='players'>+ "+esc(b.others.join(" + "))+"</span>");
+        let otherN=b.others;
+        if((!otherN||!otherN.length) && b.names){const a=Object.keys(b.names).sort((p,q)=>p-q).map(k=>String(b.names[k]||"").trim()).filter(Boolean);const nm=String(b.name||"").trim().toLowerCase();if(a.length&&a[0].toLowerCase()===nm)a.shift();otherN=a;}
+        if(otherN && otherN.length) row.insertAdjacentHTML("beforeend","<span class='players'>+ "+esc(otherN.join(" + "))+"</span>");
         if(b.note) row.insertAdjacentHTML("beforeend","<span class='note'>"+esc(b.note)+"</span>");
         if(b.code) row.insertAdjacentHTML("beforeend","<span class='ref'>#"+esc(b.code)+"</span>");
         if(b.phone) row.insertAdjacentHTML("beforeend","<span class='ref'>"+esc(b.phone)+"</span>");
