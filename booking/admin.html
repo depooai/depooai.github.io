@@ -57,6 +57,7 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
 .addpanel{background:#fbfdfa;border:1px solid var(--line);border-radius:14px;padding:10px 12px;margin-bottom:12px}
 .act{white-space:nowrap}
 .act .pill+.pill{margin-left:6px}
+.bulkrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;font-size:13px}
 .addrow td{background:#fbfdfa}
 .addform{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end}
 .addform label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)}
@@ -108,11 +109,14 @@ select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:i
         <span class="day" id="dayLabel"></span>
         <button class="pill" id="addBooking">+ Add booking</button>
         <button class="pill" id="closeDay">Close this day</button>
+        <button class="pill" id="bookRange">Book a range</button>
         <button class="pill" id="printDay">Print</button>
         <button class="pill" id="recalc">Recalculate</button>
         <span id="saved" style="font-size:12px;color:var(--muted);margin-left:auto"></span>
       </div>
       <div id="addPanel" class="addpanel hide"></div>
+      <div id="rangePanel" class="addpanel hide"></div>
+      <div id="bulkResult" class="addpanel hide"></div>
       <table>
         <thead><tr><th style="width:90px">Tee time</th><th style="width:80px">Status</th><th>Booking</th><th style="width:80px"></th></tr></thead>
         <tbody id="rows"></tbody>
@@ -277,6 +281,27 @@ function render(){
 }
 function hhmm(m){ return String(Math.floor(m/60)).padStart(2,"0")+":"+String(m%60).padStart(2,"0"); }
 function hasBooking(m){ const bl=books[m]||{}; return Object.keys(bl).some(k=>!bl[k].cancelled); }
+/* ---------- book a range of tee times ---------- */
+function parseHM(v){
+  const s=String(v==null?"":v).trim().replace(/[.\u066B\u060C]/g,":");
+  let m=s.match(/^(\d{1,2}):(\d{2})$/);
+  if(!m) m=s.match(/^(\d{1,2})(\d{2})$/);
+  if(!m) return NaN;
+  const h=parseInt(m[1],10), mm=parseInt(m[2],10);
+  if(!(h>=0&&h<=23)||!(mm>=0&&mm<=59)) return NaN;
+  return h*60+mm;
+}
+function gridTimes(a,b){
+  const end=lastMin(selDate), out=[];
+  for(let m=FIRST_MIN;m<=end;m+=STEP){ if(m>=a&&m<=b) out.push(m); }
+  return out;
+}
+function bulkPlan(a,b){
+  const grid=gridTimes(a,b);
+  let free=0, skipped=0;
+  grid.forEach(m=>{ if(closed||counts[m]||hasBooking(m)) skipped++; else free++; });
+  return {grid:grid,free:free,skipped:skipped};
+}
 function nextFreeMin(){
   const d=selDate, end=lastMin(d), now=new Date();
   let start=FIRST_MIN;
@@ -404,6 +429,144 @@ async function setPlayers(m,b,val){
     await db.ref("counts/"+k+"/"+m).set(val);
     flash("Updated");
   }catch(e){ alert(e.message); }
+}
+/* ---------- book a range ---------- */
+let rangeForm=null, lastBulk=null;
+function rangeInfoText(f){
+  const a=parseHM(f.from.value), b=parseHM(f.to.value);
+  if(!isFinite(a)||!isFinite(b)) return "Type both times as HH:MM, for example 07:00 and 10:00.";
+  if(a>b) return "The From time is after the To time.";
+  const p=bulkPlan(a,b);
+  if(!p.grid.length) return "That range has no tee times on this day.";
+  const first=p.grid[0], last=p.grid[p.grid.length-1];
+  return "Will book "+p.free+" free tee time"+(p.free===1?"":"s")+" ("+fmt(first)+" to "+fmt(last)+"), skip "+p.skipped+" already taken, blocked or closed.";
+}
+function openRangePanel(){
+  const old=document.querySelector("tr.addrow"); if(old)old.remove();
+  closeAddPanel();
+  if(rangeForm) return;
+  const panel=document.getElementById("rangePanel");
+  const wrap=document.createElement("div"); wrap.className="addform";
+  const field=(labelText,el)=>{ const l=document.createElement("label"); l.appendChild(document.createTextNode(labelText)); l.appendChild(el); return l; };
+  const from=document.createElement("input"); from.className="in"; from.placeholder="07:00"; from.value="07:00"; from.autocomplete="off"; from.style.width="85px";
+  const to=document.createElement("input"); to.className="in"; to.placeholder="10:00"; to.value="10:00"; to.autocomplete="off"; to.style.width="85px";
+  const nm=document.createElement("input"); nm.className="in"; nm.placeholder="Tournament name"; nm.autocomplete="off"; nm.style.width="200px";
+  const pl=document.createElement("select"); pl.className="in";
+  for(let i=1;i<=MAX;i++){ const o=document.createElement("option"); o.value=i; o.textContent=i; if(i===MAX)o.selected=true; pl.appendChild(o); }
+  const ph=document.createElement("input"); ph.className="in"; ph.placeholder="01xxxxxxxxx"; ph.inputMode="tel"; ph.autocomplete="off"; ph.style.width="130px";
+  const others=document.createElement("input"); others.className="in"; others.placeholder="Other player names, comma separated"; others.autocomplete="off"; others.style.width="240px";
+  const info=document.createElement("div"); info.className="err"; info.style.color="var(--muted)";
+  const actions=document.createElement("span"); actions.className="actions";
+  const save=document.createElement("button"); save.className="pill"; save.textContent="Book these times";
+  const cancel=document.createElement("button"); cancel.className="pill"; cancel.textContent="Cancel";
+  const err=document.createElement("div"); err.className="err";
+  const refresh=()=>{ info.textContent=rangeInfoText({from:from,to:to}); };
+  from.oninput=refresh; to.oninput=refresh;
+  actions.appendChild(save); actions.appendChild(cancel);
+  wrap.appendChild(field("From time",from));
+  wrap.appendChild(field("To time",to));
+  wrap.appendChild(field("Name",nm));
+  wrap.appendChild(field("Players per tee time",pl));
+  wrap.appendChild(field("Mobile (optional)",ph));
+  wrap.appendChild(field("Other names (optional)",others));
+  wrap.appendChild(actions);
+  wrap.appendChild(info);
+  wrap.appendChild(err);
+  rangeForm={from:from,to:to,nm:nm,pl:pl,ph:ph,others:others,info:info,err:err,save:save};
+  panel.innerHTML=""; panel.classList.remove("hide"); panel.appendChild(wrap);
+  refresh();
+  cancel.onclick=()=>closeRangePanel();
+  save.onclick=()=>saveRange(rangeForm);
+  nm.focus();
+}
+function closeRangePanel(){
+  if(!rangeForm) return;
+  const panel=document.getElementById("rangePanel");
+  panel.innerHTML=""; panel.classList.add("hide"); rangeForm=null;
+}
+document.getElementById("bookRange").onclick=()=>{ rangeForm?closeRangePanel():openRangePanel(); };
+function showBulkResult(text,withUndo){
+  const box=document.getElementById("bulkResult");
+  box.innerHTML="";
+  const row=document.createElement("div"); row.className="bulkrow";
+  const line=document.createElement("span"); line.textContent=text;
+  row.appendChild(line);
+  if(withUndo){
+    const b=document.createElement("button"); b.className="pill"; b.textContent="Undo";
+    b.onclick=()=>undoBulk();
+    row.appendChild(b);
+  }
+  box.appendChild(row);
+  box.classList.remove("hide");
+}
+async function saveRange(f){
+  const k=key(selDate);
+  const a=parseHM(f.from.value), b=parseHM(f.to.value);
+  const name=(f.nm.value||"").trim();
+  const players=parseInt(f.pl.value,10)||MAX;
+  const phone=(f.ph.value||"").replace(/\D/g,"");
+  const otherNames=(f.others.value||"").split(",").map(x=>x.trim()).filter(Boolean);
+  f.err.textContent="";
+  if(!isFinite(a)){ f.err.textContent="Type the From time as HH:MM, for example 07:00."; f.from.focus(); return; }
+  if(!isFinite(b)){ f.err.textContent="Type the To time as HH:MM, for example 10:00."; f.to.focus(); return; }
+  if(a>b){ f.err.textContent="The From time is after the To time."; f.from.focus(); return; }
+  if(!name){ f.err.textContent="Type the name for these bookings."; f.nm.focus(); return; }
+  if(phone && phone.length<9){ f.err.textContent="That mobile number looks short. Leave it empty if you do not want one."; f.ph.focus(); return; }
+  const plan=bulkPlan(a,b);
+  if(!plan.grid.length){ f.err.textContent="That range has no tee times on this day."; return; }
+  if(!plan.free){ f.err.textContent="No free tee times in that range: they are all already taken, blocked, or the day is closed."; return; }
+  f.save.disabled=true; f.save.textContent="Booking...";
+  const created=[]; let skipped=plan.skipped;
+  for(const m of plan.grid){
+    if(closed || hasBooking(m)){ skipped++; continue; }
+    let claimed=false;
+    try{
+      const claim=await db.ref("counts/"+k+"/"+m).transaction(cur=>(cur===null||cur===undefined)?players:undefined);
+      if(!claim.committed){ skipped++; continue; }
+      claimed=true;
+      let code=String(Math.floor(1000+Math.random()*9000));
+      for(let i=0;i<6;i++){ try{ const s=await db.ref("codes/"+code).get(); if(!s.exists())break; }catch(e){ break; } code=String(Math.floor(1000+Math.random()*9000)); }
+      const rec={name:name,players:players,code:code,at:Date.now()};
+      if(phone) rec.phone=phone;
+      if(otherNames.length) rec.others=otherNames;
+      const pushed=await db.ref("bookings/"+k+"/"+m).push(rec);
+      try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
+      if(phone){ try{ await db.ref("lookups/"+phone+"/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){} }
+      created.push({t:m,key:pushed.key,code:code});
+    }catch(e){
+      if(claimed){ try{ await db.ref("counts/"+k+"/"+m).set(null); }catch(_){} }
+      skipped++;
+    }
+  }
+  f.save.disabled=false; f.save.textContent="Book these times";
+  closeRangePanel();
+  if(!created.length){
+    showBulkResult("Nothing was booked on "+k+". "+skipped+" tee time"+(skipped===1?"":"s")+" skipped.",false);
+    flash("Nothing booked");
+    return;
+  }
+  lastBulk={k:k,items:created,phone:phone};
+  const first=created[0].t, last=created[created.length-1].t;
+  showBulkResult("Booked "+created.length+" tee time"+(created.length===1?"":"s")+" on "+k+" for "+name+" · "+players+" player"+(players===1?"":"s")+" · "+fmt(first)+" to "+fmt(last)+". Skipped "+skipped+".",true);
+  flash("Range booked · "+created.length+" tee times");
+}
+async function undoBulk(){
+  if(!lastBulk||!lastBulk.items.length) return;
+  const k=lastBulk.k, items=lastBulk.items.slice(), phone=lastBulk.phone;
+  if(!confirm("Remove the "+items.length+" bookings this just created?"))return;
+  let removed=0, failed=0;
+  for(const it of items){
+    try{
+      await db.ref("bookings/"+k+"/"+it.t+"/"+it.key).remove();
+      await db.ref("counts/"+k+"/"+it.t).set(null);
+      if(phone){ try{ await db.ref("lookups/"+phone+"/"+it.code).remove(); }catch(e){} }
+      try{ await db.ref("codes/"+it.code).remove(); }catch(e){}
+      removed++;
+    }catch(e){ failed++; }
+  }
+  lastBulk=null;
+  showBulkResult("Removed "+removed+" booking"+(removed===1?"":"s")+" on "+k+(failed?(", "+failed+" could not be removed"):"")+".",false);
+  flash("Undone");
 }
 document.getElementById("closeDay").onclick=async()=>{
   const k=key(selDate);
