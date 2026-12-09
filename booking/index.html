@@ -393,7 +393,7 @@ document.getElementById("book").onclick=async()=>{
   btn.textContent="Book this tee time";
   if(!r.ok){alert("That tee time has just been taken. Please pick another one.");btn.disabled=false;renderSlots();return}
   document.getElementById("code").textContent=r.code;
-  document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(selTime)+" &mdash; "+selPl+" player"+(selPl>1?"s":"")+" &mdash; 18 holes";
+  document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(selTime)+" &mdash; "+selPl+" player"+(selPl>1?"s":"")+" &mdash; 9 holes";
   document.getElementById("form").style.display="none";
   document.getElementById("done").style.display="block";
   rememberMe(nm,ph);
