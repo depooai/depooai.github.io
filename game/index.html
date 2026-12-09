@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>لعبة الغابة والفواكه</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none}
+html,body{margin:0;height:100%;font-family:Tahoma,Arial,sans-serif;background:linear-gradient(#bfe9ff,#d8f5c8);overflow:hidden}
+#app{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:14px;gap:14px}
+h1{margin:0;font-size:30px;color:#1f3864;text-align:center}
+.menu button{display:block;width:84vw;max-width:360px;margin:12px auto;padding:22px;font-size:34px;border:0;border-radius:28px;color:#fff;font-weight:bold;box-shadow:0 8px 0 rgba(0,0,0,.18)}
+.b1{background:#f39c12}.b2{background:#e74c3c}.b3{background:#27ae60}
+#prompt{font-size:38px;font-weight:bold;color:#1f3864;background:#fff;border-radius:26px;padding:12px 26px;box-shadow:0 6px 0 rgba(0,0,0,.12)}
+#cards{display:flex;flex-direction:column;gap:14px;width:100%;align-items:center}
+.card{width:84vw;max-width:340px;height:22vh;min-height:110px;background:#fff;border-radius:30px;font-size:min(16vh,100px);display:flex;align-items:center;justify-content:center;box-shadow:0 8px 0 rgba(0,0,0,.15);transition:transform .15s}
+.card:active{transform:scale(.95)}
+.shake{animation:sh .4s}
+@keyframes sh{25%{transform:translateX(-12px)}75%{transform:translateX(12px)}}
+.win{animation:pop .6s;background:#fff7b0}
+@keyframes pop{50%{transform:scale(1.15)}}
+#top{display:flex;width:100%;justify-content:space-between;align-items:center;font-size:28px;color:#1f3864;font-weight:bold}
+#top button{font-size:26px;border:0;background:#fff;border-radius:18px;padding:8px 16px}
+.star{position:fixed;font-size:40px;animation:fly 1.2s forwards;pointer-events:none}
+@keyframes fly{to{transform:translateY(-60vh) rotate(360deg);opacity:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+const ANIMALS=[["🦁","الأسد"],["🐘","الفيل"],["🐒","القرد"],["🦒","الزرافة"],["🐯","النمر"],["🐻","الدب"],["🦓","الحمار الوحشي"],["🐊","التمساح"],["🦜","الببغاء"],["🐍","الثعبان"]];
+const FRUITS=[["🍌","الموز"],["🍎","التفاح"],["🍊","البرتقال"],["🍇","العنب"],["🍓","الفراولة"],["🍉","البطيخ"],["🍐","الكمثرى"],["🍍","الأناناس"],["🍒","الكرز"],["🥭","المانجو"]];
+const app=document.getElementById('app');
+let ctx;
+function chime(ok){try{ctx=ctx||new (window.AudioContext||window.webkitAudioContext)();const n=ok?[660,880,1100]:[300];n.forEach((f,i)=>{const o=ctx.createOscillator(),g=ctx.createGain();o.frequency.value=f;o.type=ok?'sine':'triangle';g.gain.value=.15;o.connect(g);g.connect(ctx.destination);o.start(ctx.currentTime+i*.12);o.stop(ctx.currentTime+i*.12+.18)})}catch(e){}}
+function say(t){try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(t);u.lang='ar-EG';u.rate=.8;speechSynthesis.speak(u)}catch(e){}}
+function menu(){app.innerHTML='<h1>🦁 لعبة الغابة والفواكه 🍌</h1><div class="menu"><button class="b1" onclick="play(ANIMALS)">🐘 الحيوانات</button><button class="b2" onclick="play(FRUITS)">🍎 الفواكه</button><button class="b3" onclick="play(ANIMALS.concat(FRUITS))">🎉 الاتنين</button></div>';}
+let pool,stars=0,target;
+function play(p){pool=p;stars=0;round();}
+function pick(a,n){const c=a.slice().sort(()=>Math.random()-.5);return c.slice(0,n)}
+function round(){const opts=pick(pool,3);target=opts[Math.floor(Math.random()*3)];
+app.innerHTML='<div id="top"><button onclick="menu()">🏠</button><span>⭐ '+stars+'</span><button onclick="say(target[1])">🔊</button></div><div id="prompt">فين '+target[1]+'؟</div><div id="cards"></div>';
+const box=document.getElementById('cards');
+opts.forEach(o=>{const d=document.createElement('div');d.className='card';d.textContent=o[0];d.onclick=()=>choose(o,d);box.appendChild(d)});
+setTimeout(()=>say('فين '+target[1]),300);}
+function choose(o,d){if(o===target){chime(true);d.classList.add('win');stars++;burst();say(target[1]+'، برافو');setTimeout(round,1400)}else{chime(false);d.classList.remove('shake');void d.offsetWidth;d.classList.add('shake')}}
+function burst(){for(let i=0;i<12;i++){const s=document.createElement('div');s.className='star';s.textContent=['⭐','✨','🌟'][i%3];s.style.left=(10+Math.random()*80)+'vw';s.style.top=(50+Math.random()*30)+'vh';s.style.animationDelay=(Math.random()*.3)+'s';document.body.appendChild(s);setTimeout(()=>s.remove(),1700)}}
+menu();
+</script>
+</body></html>
