@@ -121,14 +121,18 @@ const FIREBASE_CONFIG={
 };
 firebase.initializeApp(FIREBASE_CONFIG);
 const auth=firebase.auth(), db=firebase.database();
-const FIRST_MIN=7*60, LAST_MIN=17*60+30, STEP=10, MAX=4;
+const FIRST_MIN=7*60, STEP=10, MAX=4;
+function lastDow(y,m,dow){const d=new Date(y,m+1,0);while(d.getDay()!==dow)d.setDate(d.getDate()-1);return d}
+function isSummer(d){const t=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  return t>=lastDow(d.getFullYear(),3,5) && t<=lastDow(d.getFullYear(),9,4)}
+function lastMin(d){return isSummer(d)?17*60+30:15*60+30}
 const fmt=m=>{const h=Math.floor(m/60),mm=m%60,ap=h<12?"AM":"PM",h12=h%12||12;return h12+":"+String(mm).padStart(2,"0")+" "+ap};
 const EN_D=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const EN_M=["January","February","March","April","May","June","July","August","September","October","November","December"];
 const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
-let days=[],selDay=0,counts={},books={},closed=false,dayRefs=[],selDate=new Date();
+let days=[],selDay=0,counts={},books={},closed=false,closedLabel=null,dayRefs=[],selDate=new Date();
 const today=new Date();today.setHours(0,0,0,0);
 for(let i=0;i<31;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
 selDate=new Date(days[0]);
@@ -175,11 +179,11 @@ document.getElementById("logout").onclick=()=>auth.signOut();
 function watch(){
   dayRefs.forEach(r=>r.off()); dayRefs=[];
   const k=key(selDate);
-  counts={}; books={}; closed=false; render();
+  counts={}; books={}; closed=false; closedLabel=null; render();
   const r1=db.ref("counts/"+k), r2=db.ref("bookings/"+k), r3=db.ref("closed/"+k);
   r1.on("value",s=>{counts=s.val()||{};render()},e=>alert("Counts: "+e.message));
   r2.on("value",s=>{books=s.val()||{};render()},e=>alert("Bookings: "+e.message));
-  r3.on("value",s=>{closed=!!s.val();render()});
+  r3.on("value",s=>{const v=s.val();closed=!!v;closedLabel=(typeof v==="string"&&v)?v:(v&&v.reason)?v.reason:null;render()});
   dayRefs=[r1,r2,r3];
 }
 function renderDates(){
@@ -194,12 +198,15 @@ function renderDates(){
 }
 function render(){
   const d=selDate;
-  document.getElementById("dayLabel").textContent=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()];
+  document.getElementById("dayLabel").textContent=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+(closed?(closedLabel?("  ·  closed: "+closedLabel):"  ·  closed"):"")+"   ·   last tee "+fmt(lastMin(d));
   const cd=document.getElementById("closeDay");
   cd.textContent=closed?"Day is closed — reopen":"Close this day";
   cd.classList.toggle("on",closed);
   const tb=document.getElementById("rows"); tb.innerHTML="";
-  for(let m=FIRST_MIN;m<=LAST_MIN;m+=STEP){
+  const end=lastMin(d);
+  const times=[]; for(let m=FIRST_MIN;m<=end;m+=STEP) times.push(m);
+  Object.keys(Object.assign({},counts,books)).map(Number).filter(x=>x>end).sort((a,b)=>a-b).forEach(m=>times.push(m));
+  for(const m of times){
     const c=counts[m]||0, bl=books[m]||{};
     const list=Object.keys(bl).map(k=>({k,...bl[k]}));
     const tr=document.createElement("tr");
@@ -268,8 +275,14 @@ async function setPlayers(m,b,val){
 }
 document.getElementById("closeDay").onclick=async()=>{
   const k=key(selDate);
-  if(!closed && !confirm("Close the whole day? Players will not be able to book any tee time that day."))return;
-  try{ await db.ref("closed/"+k).set(closed?null:true); flash(closed?"Reopened":"Day closed"); }
+  let val=true;
+  if(!closed){
+    const reason=prompt("Close the whole day? Type the reason players will see (for example MINA Tour), or leave it blank.","");
+    if(reason===null)return;
+    val=reason.trim()||true;
+  }
+  try{ await db.ref("closed/"+k).set(closed?null:val);
+    flash(closed?"Reopened":(typeof val==="string"?("Day closed: "+val):"Day closed")); }
   catch(e){ alert(e.message); }
 };
 document.getElementById("recalc").onclick=async()=>{

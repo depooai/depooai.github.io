@@ -52,6 +52,12 @@ input:focus{outline:none;border-color:var(--green2)}
 .hint{font-size:13px;color:var(--muted);margin-top:10px}
 .err{grid-column:1/-1;color:#a33;font-size:14px;padding:8px 2px}
 .warn{display:none;background:#fff4e5;border:1px solid #ffd9a8;color:#8a5a00;border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+  .linkbtn{display:block;margin:22px auto 0;background:none;border:none;color:#14532d;font:inherit;font-size:15px;text-decoration:underline;cursor:pointer;padding:6px}
+  #cancelWrap{max-width:520px;margin:0 auto}
+  #cancelBox{margin-top:6px}
+  #doCancel{width:100%;border:0;border-radius:16px;padding:15px;margin-top:14px;font-size:17px;font-weight:800;color:#fff;background:linear-gradient(#1b7a4b,#0f5132);font-family:inherit;box-shadow:0 6px 0 rgba(15,81,50,.22);cursor:pointer}
+  #doCancel:active{transform:translateY(3px);box-shadow:0 3px 0 rgba(15,81,50,.22)}
+  #cancelMsg{margin-top:10px;color:#14532d;font-weight:600;min-height:18px}
 </style>
 </head>
 <body>
@@ -100,6 +106,21 @@ input:focus{outline:none;border-color:var(--green2)}
     <div id="doneTxt"></div>
     <div class="hint">Show this reference at the pro shop.</div>
   </div>
+
+  <div id="cancelWrap">
+    <button id="showCancel" class="linkbtn">Cancel a booking</button>
+    <div id="cancelBox" style="display:none">
+      <section class="card">
+        <h2>Cancel a booking</h2>
+        <label for="ccode">Booking reference</label>
+        <input id="ccode" inputmode="numeric" maxlength="4" placeholder="4-digit reference">
+        <label for="cph">Mobile number you booked with</label>
+        <input id="cph" type="tel" inputmode="tel" placeholder="01xxxxxxxxx">
+        <button id="doCancel">Cancel this booking</button>
+        <div id="cancelMsg" class="hint"></div>
+      </section>
+    </div>
+  </div>
 </main>
 
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
@@ -117,7 +138,10 @@ const FIREBASE_CONFIG={
 };
 
 const FIRST_MIN=7*60, STEP=10, MAX_PLAYERS=4;
-function lastMin(d){const m=d.getMonth()+1;return (m>=5&&m<=10)?17*60+30:15*60+30}
+function lastDow(y,m,dow){const d=new Date(y,m+1,0);while(d.getDay()!==dow)d.setDate(d.getDate()-1);return d}
+function isSummer(d){const t=new Date(d.getFullYear(),d.getMonth(),d.getDate());
+  return t>=lastDow(d.getFullYear(),3,5) && t<=lastDow(d.getFullYear(),9,4)}
+function lastMin(d){return isSummer(d)?17*60+30:15*60+30}
 const fmt=m=>{const h=Math.floor(m/60),mm=m%60,ap=h<12?"AM":"PM",h12=h%12||12;return h12+":"+String(mm).padStart(2,"0")+" "+ap};
 const EN_D=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
 const EN_M=["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -131,13 +155,13 @@ let days=[],selDay=0,selTime=null,selPl=1,counts={},selDate=new Date();
 const today=new Date();today.setHours(0,0,0,0);
 for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
 selDate=new Date(days[0]);
-const MAX_DAYS=90;
+const MAX_DAYS=null;
 function iso(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
-function setupPicker(){const el=document.getElementById('datePick');const mx=new Date(today);mx.setDate(mx.getDate()+MAX_DAYS);
-  el.min=iso(today);el.max=iso(mx);el.value=iso(selDate);
+function setupPicker(){const el=document.getElementById('datePick');
+  el.min=iso(today);el.removeAttribute('max');el.value=iso(selDate);
   el.onchange=()=>{const v=el.value;if(!v)return;const p=v.split('-').map(Number);
     const nd=new Date(p[0],p[1]-1,p[2]);nd.setHours(0,0,0,0);
-    if(nd<today||nd>mx){alert('Pick a date between today and '+MAX_DAYS+' days ahead.');el.value=iso(selDate);return;}
+    if(nd<today){alert('Pick a date from today onwards.');el.value=iso(selDate);return;}
     selDate=nd;selTime=null;const idx=days.findIndex(x=>key(x)===key(nd));selDay=idx;
     renderDates();watchDay(key(nd));renderSummary();};
 }
@@ -146,23 +170,23 @@ function setupPicker(){const el=document.getElementById('datePick');const mx=new
 function demoGet(k){try{return JSON.parse(localStorage.getItem("ng_counts")||"{}")[k]||{}}catch(e){return{}}}
 function demoSet(k,v){try{const a=JSON.parse(localStorage.getItem("ng_counts")||"{}");a[k]=v;localStorage.setItem("ng_counts",JSON.stringify(a))}catch(e){}}
 
-let dayRef=null, closedRef=null, closedDay=false;
+let dayRef=null, closedRef=null, closedDay=false, closedLabel=null;
 function watchDay(k){
   if(demo){ counts=demoGet(k); renderSlots(); return; }
   if(dayRef){ dayRef.off(); dayRef=null; }
   if(closedRef){ closedRef.off(); closedRef=null; }
-  counts={}; closedDay=false; renderSlots();
+  counts={}; closedDay=false; closedLabel=null; renderSlots();
   dayRef=db.ref("counts/"+k);
   dayRef.on("value",
     s=>{ counts=s.val()||{}; renderSlots(); },
     ()=>{ document.getElementById("slots").innerHTML='<div class="err">Could not load tee times. Please refresh the page.</div>'; }
   );
   closedRef=db.ref("closed/"+k);
-  closedRef.on("value",s=>{ closedDay=!!s.val(); renderSlots(); renderSummary(); });
+  closedRef.on("value",s=>{ const v=s.val(); closedDay=!!v; closedLabel=(typeof v==="string"&&v)?v:(v&&v.reason)?v.reason:null; renderSlots(); renderSummary(); });
 }
 
 async function placeBooking(k,m,players,details){
-  const code=String(Math.floor(1000+Math.random()*9000));
+  let code=String(Math.floor(1000+Math.random()*9000));
   if(demo){
     const c=demoGet(k);
     if(c[m]) return {ok:false};
@@ -174,9 +198,12 @@ async function placeBooking(k,m,players,details){
     return players;
   });
   if(!res.committed) return {ok:false};
-  await db.ref("bookings/"+k+"/"+m).push({
+  for(let i=0;i<6;i++){ const s2=await db.ref("codes/"+code).get(); if(!s2.exists()) break;
+    code=String(Math.floor(1000+Math.random()*9000)); }
+  const pushed=await db.ref("bookings/"+k+"/"+m).push({
     name:details.name, phone:details.phone, players:players, code:code, at:Date.now()
   });
+  try{ await db.ref("codes/"+code).set({d:k,t:m,id:pushed.key,at:Date.now()}); }catch(e){}
   return {ok:true,code};
 }
 
@@ -195,7 +222,7 @@ function renderSlots(){
   const box=document.getElementById("slots");box.innerHTML="";
   const d=selDate,end=lastMin(d);
   if(closedDay){
-    box.innerHTML='<div class="err" style="color:#0f5132">The course is closed on this date.</div>';
+    box.innerHTML='<div class="err" style="color:#0f5132">'+(closedLabel?("The course is closed on this date: "+closedLabel):"The course is closed on this date.")+'</div>';
     selTime=null; renderSummary();
     return;
   }
@@ -233,6 +260,39 @@ function renderSummary(){
   document.getElementById("summary").innerHTML=parts.join("<br>");
   document.getElementById("book").disabled=(selTime===null||closedDay);
 }
+
+document.getElementById("showCancel").onclick=()=>{
+  const b=document.getElementById("cancelBox");
+  b.style.display=(b.style.display==="none"?"block":"none");
+  document.getElementById("cancelMsg").textContent="";
+};
+document.getElementById("doCancel").onclick=async()=>{
+  const msg=document.getElementById("cancelMsg");
+  const code=document.getElementById("ccode").value.trim();
+  const ph=document.getElementById("cph").value.replace(/\s/g,"");
+  const digits=ph.replace(/\D/g,"");
+  if(!/^\d{4}$/.test(code)){msg.textContent="Enter the 4-digit reference from your booking.";return}
+  if(digits.length<10){msg.textContent="Enter the mobile number you booked with.";return}
+  if(demo){msg.textContent="Cancelling online is not available in demo mode.";return}
+  msg.textContent="Checking...";
+  try{
+    const cs=await db.ref("codes/"+code).get();
+    const c=cs.val();
+    if(!c||!c.d){msg.textContent="No booking found with that reference.";return}
+    const bRef=db.ref("bookings/"+c.d+"/"+c.t+"/"+c.id);
+    const bs=await bRef.get();
+    const b=bs.val();
+    if(!b){msg.textContent="That booking is no longer in the system.";return}
+    if(b.cancelled){msg.textContent="This booking is already cancelled.";return}
+    if(String(b.phone||"").replace(/\D/g,"")!==digits){msg.textContent="That mobile number does not match this booking.";return}
+    await bRef.update({cancelled:true,cancelAt:Date.now(),phone:b.phone});
+    await db.ref("counts/"+c.d+"/"+c.t).set(null);
+    await db.ref("codes/"+code).update({cancelled:true});
+    msg.textContent="Your tee time is cancelled and the slot is free again.";
+    document.getElementById("ccode").value="";document.getElementById("cph").value="";
+    if(selDate&&key(selDate)===c.d) watchDay(c.d);
+  }catch(e){ msg.textContent="Could not cancel right now. Please call the pro shop."; }
+};
 
 document.getElementById("book").onclick=async()=>{
   const nm=document.getElementById("nm").value.trim();
