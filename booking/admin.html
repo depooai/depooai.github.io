@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pro Shop — New Giza Golf Club</title>
+<style>
+:root{--green:#0f5132;--green2:#1b7a4b;--sand:#f6f4ec;--ink:#15291f;--muted:#6b7d74;--line:#e2e6df;--red:#a8342a}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif;background:var(--sand);color:var(--ink)}
+header{background:linear-gradient(135deg,#0f5132,#1b7a4b);color:#fff;padding:16px 18px}
+.brand{display:flex;align-items:center;gap:12px;max-width:900px;margin:0 auto}
+.logo{width:40px;height:40px;border-radius:50%;background:#fff;color:var(--green);display:grid;place-items:center;font-weight:800;font-size:17px}
+header h1{margin:0;font-size:18px}
+header p{margin:2px 0 0;opacity:.85;font-size:13px}
+header .right{margin-left:auto;display:flex;gap:8px;align-items:center}
+header button{background:rgba(255,255,255,.15);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:10px;padding:7px 12px;font:inherit;font-size:13px;cursor:pointer}
+main{max-width:900px;margin:0 auto;padding:14px}
+.card{background:#fff;border-radius:18px;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px rgba(15,81,50,.08);border:1px solid var(--line)}
+.dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.date{flex:0 0 auto;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:8px 12px;cursor:pointer;text-align:center;font:inherit;color:var(--ink)}
+.date b{display:block;font-size:14px}
+.date span{font-size:11px;color:var(--muted)}
+.date.on{background:var(--green);border-color:var(--green);color:#fff}
+.date.on span{color:#cfe6d9}
+h2{margin:0 0 12px;font-size:16px;color:var(--green)}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.bar .day{font-weight:700;font-size:15px}
+.pill{border:1px solid var(--line);border-radius:999px;padding:6px 12px;font-size:13px;background:#fff;cursor:pointer;font-family:inherit}
+.pill.danger{border-color:#e3b3ae;color:var(--red)}
+.pill.on{background:var(--red);border-color:var(--red);color:#fff}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:6px 8px;border-bottom:1px solid var(--line)}
+td{padding:6px 8px;border-bottom:1px solid #f0f2ee;vertical-align:top}
+tr.empty td{color:#b3bcb5}
+tr.full td{background:#fdf3f2}
+.tm{font-weight:700;white-space:nowrap}
+.cnt{white-space:nowrap;color:var(--muted);font-size:13px}
+.bk{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.bk .nm{font-weight:600}
+.bk .note{color:var(--muted);font-size:12px}
+.bk .ref{color:var(--muted);font-size:12px}
+.x{border:0;background:#fbeceb;color:var(--red);border-radius:8px;width:24px;height:24px;cursor:pointer;font:inherit;line-height:1}
+select.sel{border:1px solid var(--line);border-radius:8px;padding:2px 4px;font:inherit;font-size:13px;background:#fff}
+.login{max-width:380px;margin:60px auto}
+.login input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:16px;font-family:inherit;margin-bottom:10px}
+.login button{width:100%;border:0;border-radius:14px;padding:14px;font:inherit;font-size:16px;font-weight:700;color:#fff;background:linear-gradient(#1b7a4b,#0f5132);cursor:pointer}
+.msg{font-size:13px;color:var(--red);margin-top:10px;min-height:18px}
+.link{background:none;border:0;color:var(--green2);font:inherit;font-size:13px;cursor:pointer;padding:0;text-decoration:underline}
+.hide{display:none}
+@media print{
+  header,.dates,.bar button,.x,select.sel,#loginWrap{display:none!important}
+  body{background:#fff}
+  .card{box-shadow:none;border:0;padding:0}
+  tr.empty{display:none}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">NG</div>
+    <div><h1>Pro Shop</h1><p>New Giza Golf Club &middot; tee time desk</p></div>
+    <div class="right">
+      <span id="who" style="font-size:13px;opacity:.9"></span>
+      <button id="logout" class="hide">Sign out</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="loginWrap" class="card login">
+    <h2>Sign in</h2>
+    <input id="em" type="email" placeholder="Email" autocomplete="username">
+    <input id="pw" type="password" placeholder="Password" autocomplete="current-password">
+    <button id="go">Sign in</button>
+    <div class="msg" id="lmsg"></div>
+    <div style="margin-top:12px;text-align:center">
+      <button class="link" id="forgot">Forgot password?</button>
+    </div>
+  </div>
+
+  <div id="app" class="hide">
+    <div class="card">
+      <div class="dates" id="dates"></div>
+    </div>
+    <div class="card">
+      <div class="bar">
+        <span class="day" id="dayLabel"></span>
+        <button class="pill" id="closeDay">Close this day</button>
+        <button class="pill" id="printDay">Print</button>
+        <button class="pill" id="recalc">Recalculate</button>
+        <span id="saved" style="font-size:12px;color:var(--muted);margin-left:auto"></span>
+      </div>
+      <table>
+        <thead><tr><th style="width:90px">Tee time</th><th style="width:80px">Status</th><th>Booking</th><th style="width:80px"></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+const FIREBASE_CONFIG={
+  apiKey: "AIzaSyB3lZqUCzpiCmloMER9dIJ5rC3BOP9fnUc",
+  authDomain: "newgiza-booking.firebaseapp.com",
+  databaseURL: "https://newgiza-booking-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "newgiza-booking",
+  storageBucket: "newgiza-booking.firebasestorage.app",
+  messagingSenderId: "285175032761",
+  appId: "1:285175032761:web:c40ab84e8fa17fc9122468"
+};
+firebase.initializeApp(FIREBASE_CONFIG);
+const auth=firebase.auth(), db=firebase.database();
+const FIRST_MIN=7*60, LAST_MIN=17*60+30, STEP=10, MAX=4;
+const fmt=m=>{const h=Math.floor(m/60),mm=m%60,ap=h<12?"AM":"PM",h12=h%12||12;return h12+":"+String(mm).padStart(2,"0")+" "+ap};
+const EN_D=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const EN_M=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+let days=[],selDay=0,counts={},books={},closed=false,dayRefs=[];
+const today=new Date();today.setHours(0,0,0,0);
+for(let i=0;i<31;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
+
+/* ---------- auth ---------- */
+auth.onAuthStateChanged(u=>{
+  if(u){
+    document.getElementById("who").textContent=u.email||"";
+    document.getElementById("logout").classList.remove("hide");
+    document.getElementById("loginWrap").classList.add("hide");
+    document.getElementById("app").classList.remove("hide");
+    renderDates(); watch();
+  }else{
+    document.getElementById("who").textContent="";
+    document.getElementById("logout").classList.add("hide");
+    document.getElementById("app").classList.add("hide");
+    document.getElementById("loginWrap").classList.remove("hide");
+  }
+});
+document.getElementById("go").onclick=async()=>{
+  const em=document.getElementById("em").value.trim(), pw=document.getElementById("pw").value;
+  const m=document.getElementById("lmsg"); m.textContent="";
+  try{ await auth.signInWithEmailAndPassword(em,pw); }
+  catch(e){ m.textContent=e.code==="auth/wrong-password"||e.code==="auth/user-not-found"?"Wrong email or password.":e.message; }
+};
+document.getElementById("pw").addEventListener("keydown",e=>{if(e.key==="Enter")document.getElementById("go").click()});
+document.getElementById("forgot").onclick=async()=>{
+  const em=document.getElementById("em").value.trim();
+  const m=document.getElementById("lmsg");
+  if(!em){m.textContent="Type your email first.";return}
+  try{ await auth.sendPasswordResetEmail(em); m.style.color="#1b7a4b"; m.textContent="Sent. Check the inbox for that address."; }
+  catch(e){ m.style.color="#a8342a"; m.textContent=e.message; }
+};
+document.getElementById("logout").onclick=()=>auth.signOut();
+
+/* ---------- data ---------- */
+function watch(){
+  dayRefs.forEach(r=>r.off()); dayRefs=[];
+  const k=key(days[selDay]);
+  counts={}; books={}; closed=false; render();
+  const r1=db.ref("counts/"+k), r2=db.ref("bookings/"+k), r3=db.ref("closed/"+k);
+  r1.on("value",s=>{counts=s.val()||{};render()},e=>alert("Counts: "+e.message));
+  r2.on("value",s=>{books=s.val()||{};render()},e=>alert("Bookings: "+e.message));
+  r3.on("value",s=>{closed=!!s.val();render()});
+  dayRefs=[r1,r2,r3];
+}
+function renderDates(){
+  const box=document.getElementById("dates");box.innerHTML="";
+  days.forEach((d,i)=>{
+    const b=document.createElement("button");
+    b.className="date"+(i===selDay?" on":"");
+    b.innerHTML="<b>"+(i===0?"Today":i===1?"Tomorrow":EN_D[d.getDay()])+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
+    b.onclick=()=>{selDay=i;renderDates();watch()};
+    box.appendChild(b);
+  });
+}
+function render(){
+  const d=days[selDay];
+  document.getElementById("dayLabel").textContent=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()];
+  const cd=document.getElementById("closeDay");
+  cd.textContent=closed?"Day is closed — reopen":"Close this day";
+  cd.classList.toggle("on",closed);
+  const tb=document.getElementById("rows"); tb.innerHTML="";
+  for(let m=FIRST_MIN;m<=LAST_MIN;m+=STEP){
+    const c=counts[m]||0, bl=books[m]||{};
+    const list=Object.keys(bl).map(k=>({k,...bl[k]}));
+    const tr=document.createElement("tr");
+    if(c===0 && !list.length) tr.className="empty";
+    if(c>0) tr.className="full";
+    const status=list.length?(list[0].players||1)+" player"+((list[0].players||1)>1?"s":""):(c>0?"blocked":"free");
+    tr.innerHTML="<td class='tm'>"+fmt(m)+"</td><td class='cnt'>"+status+"</td><td></td><td></td>";
+    const cells=tr.children;
+    if(list.length){
+      const wrap=document.createElement("div");
+      list.forEach(b=>{
+        const row=document.createElement("div"); row.className="bk";
+        const sel=document.createElement("select"); sel.className="sel";
+        for(let i=1;i<=MAX;i++){const o=document.createElement("option");o.value=i;o.textContent=i;if(i===(b.players||1))o.selected=true;sel.appendChild(o);}
+        sel.onchange=()=>setPlayers(m,b,parseInt(sel.value,10));
+        const x=document.createElement("button"); x.className="x"; x.textContent="×"; x.title="Cancel this booking";
+        x.onclick=()=>cancelBooking(m,b);
+        row.innerHTML="<span class='nm'>"+esc(b.name||"—")+"</span>";
+        row.appendChild(sel);
+        if(b.note) row.insertAdjacentHTML("beforeend","<span class='note'>"+esc(b.note)+"</span>");
+        if(b.code) row.insertAdjacentHTML("beforeend","<span class='ref'>#"+esc(b.code)+"</span>");
+        if(b.phone) row.insertAdjacentHTML("beforeend","<span class='ref'>"+esc(b.phone)+"</span>");
+        if(b.src==="sheet") row.insertAdjacentHTML("beforeend","<span class='ref'>sheet</span>");
+        row.appendChild(x);
+        wrap.appendChild(row);
+      });
+      cells[2].appendChild(wrap);
+    }else{
+      cells[2].innerHTML=c>0?"<span class='note' style='color:#6b7d74'>blocked by the pro shop</span>":"<span style='color:#c3cabf'>—</span>";
+    }
+    const act=document.createElement("td");
+    if(c===0 && !list.length){
+      const b=document.createElement("button"); b.className="pill"; b.textContent="Block";
+      b.onclick=()=>setCount(m,MAX);
+      act.appendChild(b);
+    }else if(c>0 && !list.length){
+      const b=document.createElement("button"); b.className="pill"; b.textContent="Unblock";
+      b.onclick=()=>setCount(m,0);
+      act.appendChild(b);
+    }
+    cells[3].appendChild(act);
+    tb.appendChild(tr);
+  }
+}
+async function setCount(m,v){
+  const k=key(days[selDay]);
+  try{ await db.ref("counts/"+k+"/"+m).set(v); flash("Saved"); }
+  catch(e){ alert(e.message); }
+}
+async function cancelBooking(m,b){
+  if(!confirm("Cancel "+(b.name||"this booking")+" at "+fmt(m)+"?"))return;
+  const k=key(days[selDay]);
+  try{
+    if(b.k) await db.ref("bookings/"+k+"/"+m+"/"+b.k).remove();
+    await db.ref("counts/"+k+"/"+m).set(null);
+    flash("Cancelled");
+  }catch(e){ alert(e.message); }
+}
+async function setPlayers(m,b,val){
+  const k=key(days[selDay]);
+  try{
+    await db.ref("bookings/"+k+"/"+m+"/"+b.k).update({players:val});
+    await db.ref("counts/"+k+"/"+m).set(val);
+    flash("Updated");
+  }catch(e){ alert(e.message); }
+}
+document.getElementById("closeDay").onclick=async()=>{
+  const k=key(days[selDay]);
+  if(!closed && !confirm("Close the whole day? Players will not be able to book any tee time that day."))return;
+  try{ await db.ref("closed/"+k).set(closed?null:true); flash(closed?"Reopened":"Day closed"); }
+  catch(e){ alert(e.message); }
+};
+document.getElementById("recalc").onclick=async()=>{
+  if(!confirm("Rebuild the player counts for this day from the booking list?"))return;
+  const k=key(days[selDay]); const out={};
+  Object.keys(books).forEach(m=>{
+    const first=Object.values(books[m])[0];
+    if(first) out[m]=Math.min(MAX,first.players||1);
+  });
+  try{ await db.ref("counts/"+k).set(Object.keys(out).length?out:null); flash("Recalculated"); }
+  catch(e){ alert(e.message); }
+};
+document.getElementById("printDay").onclick=()=>window.print();
+function flash(t){
+  const el=document.getElementById("saved"); el.textContent=t;
+  setTimeout(()=>{el.textContent=""},2000);
+}
+</script>
+</body>
+</html>

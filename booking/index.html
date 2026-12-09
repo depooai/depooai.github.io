@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f5132">
+<title>Book a Tee Time — New Giza Golf Club</title>
+<style>
+:root{--green:#0f5132;--green2:#1b7a4b;--sand:#f6f4ec;--ink:#15291f;--muted:#6b7d74;--line:#e2e6df}
+*{box-sizing:border-box}
+body{margin:0;font-family:"Segoe UI",system-ui,Roboto,Arial,sans-serif;background:var(--sand);color:var(--ink)}
+header{background:linear-gradient(135deg,#0f5132,#1b7a4b);color:#fff;padding:22px 18px 26px;border-radius:0 0 26px 26px}
+.brand{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto}
+.logo{width:46px;height:46px;border-radius:50%;background:#fff;color:var(--green);display:grid;place-items:center;font-weight:800;font-size:19px;flex:0 0 auto}
+header h1{margin:0;font-size:clamp(19px,4.6vw,25px)}
+header p{margin:4px 0 0;opacity:.85;font-size:14px}
+main{max-width:760px;margin:-14px auto 40px;padding:0 14px}
+.card{background:#fff;border-radius:20px;padding:16px;margin-bottom:14px;box-shadow:0 6px 22px rgba(15,81,50,.08);border:1px solid var(--line)}
+.card h2{margin:0 0 12px;font-size:17px;color:var(--green)}
+.dates{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
+.date{flex:0 0 auto;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:9px 13px;cursor:pointer;text-align:center;font-family:inherit;color:var(--ink)}
+.date b{display:block;font-size:15px}
+.date span{font-size:12px;color:var(--muted)}
+.date.on{background:var(--green);border-color:var(--green);color:#fff}
+.date.on span{color:#cfe6d9}
+.slots{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;max-height:270px;overflow:auto}
+.slot{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:8px 4px;font-size:14px;cursor:pointer;font-family:inherit;color:var(--ink);line-height:1.35}
+.slot small{display:block;font-size:11px;color:var(--muted)}
+.slot.on{background:var(--green2);border-color:var(--green2);color:#fff}
+.slot.on small{color:#dff0e7}
+.slot:disabled{background:#f1f2ee;color:#b3bcb5;cursor:not-allowed}
+.slot:disabled small{color:#b3bcb5}
+.players{display:flex;gap:8px}
+.pl{flex:1;border:1.5px solid var(--line);background:#fff;border-radius:14px;padding:12px 0;font-size:17px;font-weight:700;cursor:pointer;font-family:inherit;color:var(--ink)}
+.pl.on{background:var(--green);border-color:var(--green);color:#fff}
+label{display:block;font-size:13px;color:var(--muted);margin:10px 0 5px}
+input{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;font-size:16px;font-family:inherit;background:#fdfdfb;color:var(--ink)}
+input:focus{outline:none;border-color:var(--green2)}
+.summary{background:#eef6f1;border:1px solid #cfe6d9;border-radius:16px;padding:14px;font-size:15px;line-height:1.9;margin-bottom:14px}
+.summary b{color:var(--green)}
+#book{width:100%;border:0;border-radius:18px;padding:17px;font-size:19px;font-weight:800;color:#fff;background:linear-gradient(#1b7a4b,#0f5132);font-family:inherit;box-shadow:0 8px 0 rgba(15,81,50,.22)}
+#book:active{transform:translateY(3px);box-shadow:0 5px 0 rgba(15,81,50,.22)}
+#book:disabled{opacity:.45;box-shadow:none}
+.done{display:none;background:#fff;border-radius:20px;padding:24px;text-align:center;box-shadow:0 6px 22px rgba(15,81,50,.08)}
+.done h2{color:var(--green);margin:0 0 8px}
+.code{font-size:28px;font-weight:800;letter-spacing:4px;color:var(--green);margin:12px 0}
+.hint{font-size:13px;color:var(--muted);margin-top:10px}
+.err{grid-column:1/-1;color:#a33;font-size:14px;padding:8px 2px}
+.warn{display:none;background:#fff4e5;border:1px solid #ffd9a8;color:#8a5a00;border-radius:14px;padding:10px 12px;font-size:13px;margin-bottom:14px}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <div class="logo">NG</div>
+    <div>
+      <h1>Book a Tee Time</h1>
+      <p>New Giza Golf Club &middot; 9 holes</p>
+    </div>
+  </div>
+</header>
+
+<main>
+  <div id="form">
+    <div class="warn" id="warn">Demo mode: bookings are saved on this device only until the database is connected.</div>
+    <section class="card">
+      <h2>1. Choose a date</h2>
+      <div class="dates" id="dates"></div>
+    </section>
+    <section class="card">
+      <h2>2. Choose a tee time</h2>
+      <div class="slots" id="slots"></div>
+    </section>
+    <section class="card">
+      <h2>3. Number of players</h2>
+      <div class="players" id="players"></div>
+    </section>
+    <section class="card">
+      <h2>4. Your details</h2>
+      <label for="nm">Name</label>
+      <input id="nm" autocomplete="name" placeholder="Your full name">
+      <label for="ph">Mobile number</label>
+      <input id="ph" type="tel" inputmode="tel" autocomplete="tel" placeholder="01xxxxxxxxx">
+    </section>
+    <div class="summary" id="summary"></div>
+    <button id="book">Book this tee time</button>
+    <div class="hint">Your booking is confirmed at the pro shop.</div>
+  </div>
+
+  <div class="done" id="done">
+    <h2>Booking confirmed</h2>
+    <div>Booking reference</div>
+    <div class="code" id="code">&mdash;</div>
+    <div id="doneTxt"></div>
+    <div class="hint">Show this reference at the pro shop.</div>
+  </div>
+</main>
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+<script>
+/* ====== config ====== */
+const FIREBASE_CONFIG={
+  apiKey: "AIzaSyB3lZqUCzpiCmloMER9dIJ5rC3BOP9fnUc",
+  authDomain: "newgiza-booking.firebaseapp.com",
+  databaseURL: "https://newgiza-booking-default-rtdb.europe-west1.firebasedatabase.app",
+  projectId: "newgiza-booking",
+  storageBucket: "newgiza-booking.firebasestorage.app",
+  messagingSenderId: "285175032761",
+  appId: "1:285175032761:web:c40ab84e8fa17fc9122468"
+};
+
+const FIRST_MIN=7*60, STEP=10, MAX_PLAYERS=4;
+function lastMin(d){return 17*60+30}
+const fmt=m=>{const h=Math.floor(m/60),mm=m%60,ap=h<12?"AM":"PM",h12=h%12||12;return h12+":"+String(mm).padStart(2,"0")+" "+ap};
+const EN_D=["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const EN_M=["January","February","March","April","May","June","July","August","September","October","November","December"];
+const key=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+
+let db=null, demo=!FIREBASE_CONFIG;
+if(!demo){ firebase.initializeApp(FIREBASE_CONFIG); db=firebase.database(); }
+if(demo){ document.getElementById("warn").style.display="block"; }
+
+let days=[],selDay=0,selTime=null,selPl=1,counts={};
+const today=new Date();today.setHours(0,0,0,0);
+for(let i=0;i<14;i++){const d=new Date(today);d.setDate(d.getDate()+i);days.push(d)}
+
+/* ====== storage ====== */
+function demoGet(k){try{return JSON.parse(localStorage.getItem("ng_counts")||"{}")[k]||{}}catch(e){return{}}}
+function demoSet(k,v){try{const a=JSON.parse(localStorage.getItem("ng_counts")||"{}");a[k]=v;localStorage.setItem("ng_counts",JSON.stringify(a))}catch(e){}}
+
+let dayRef=null, closedRef=null, closedDay=false;
+function watchDay(k){
+  if(demo){ counts=demoGet(k); renderSlots(); return; }
+  if(dayRef){ dayRef.off(); dayRef=null; }
+  if(closedRef){ closedRef.off(); closedRef=null; }
+  counts={}; closedDay=false; renderSlots();
+  dayRef=db.ref("counts/"+k);
+  dayRef.on("value",
+    s=>{ counts=s.val()||{}; renderSlots(); },
+    ()=>{ document.getElementById("slots").innerHTML='<div class="err">Could not load tee times. Please refresh the page.</div>'; }
+  );
+  closedRef=db.ref("closed/"+k);
+  closedRef.on("value",s=>{ closedDay=!!s.val(); renderSlots(); renderSummary(); });
+}
+
+async function placeBooking(k,m,players,details){
+  const code=String(Math.floor(1000+Math.random()*9000));
+  if(demo){
+    const c=demoGet(k);
+    if(c[m]) return {ok:false};
+    c[m]=players; demoSet(k,c); counts=c; return {ok:true,code};
+  }
+  const ref=db.ref("counts/"+k+"/"+m);
+  const res=await ref.transaction(cur=>{
+    if(cur!==null && cur!==undefined) return;   /* taken: abort */
+    return players;
+  });
+  if(!res.committed) return {ok:false};
+  await db.ref("bookings/"+k+"/"+m).push({
+    name:details.name, phone:details.phone, players:players, code:code, at:Date.now()
+  });
+  return {ok:true,code};
+}
+
+/* ====== UI ====== */
+function renderDates(){
+  const box=document.getElementById("dates");box.innerHTML="";
+  days.forEach((d,i)=>{
+    const b=document.createElement("button");
+    b.className="date"+(i===selDay?" on":"");
+    b.innerHTML="<b>"+(i===0?"Today":i===1?"Tomorrow":EN_D[d.getDay()])+"</b><span>"+d.getDate()+" "+EN_M[d.getMonth()]+"</span>";
+    b.onclick=()=>{selDay=i;selTime=null;renderDates();watchDay(key(d));renderSummary()};
+    box.appendChild(b);
+  });
+}
+function renderSlots(){
+  const box=document.getElementById("slots");box.innerHTML="";
+  const d=days[selDay],end=lastMin(d);
+  if(closedDay){
+    box.innerHTML='<div class="err" style="color:#0f5132">The course is closed on this date.</div>';
+    selTime=null; renderSummary();
+    return;
+  }
+  for(let m=FIRST_MIN;m<=end;m+=STEP){
+    const taken=!!counts[m];
+    const b=document.createElement("button");
+    b.className="slot";
+    b.innerHTML=fmt(m)+"<small>"+(taken?"booked":"available")+"</small>";
+    if(taken)b.disabled=true;
+    if(selTime===m)b.classList.add("on");
+    b.onclick=()=>{selTime=m;renderSlots();renderSummary()};
+    box.appendChild(b);
+  }
+}
+function renderPlayers(){
+  const box=document.getElementById("players");box.innerHTML="";
+  for(let i=1;i<=MAX_PLAYERS;i++){
+    const b=document.createElement("button");
+    b.className="pl"+(selPl===i?" on":"");b.textContent=i;
+    b.onclick=()=>{selPl=i;renderPlayers();renderSummary()};
+    box.appendChild(b);
+  }
+}
+function renderSummary(){
+  const d=days[selDay],parts=[];
+  parts.push("<b>Date:</b> "+EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]);
+  parts.push("<b>Tee time:</b> "+(selTime===null?"not selected yet":fmt(selTime)));
+  parts.push("<b>Players:</b> "+selPl);
+  parts.push("<b>Holes:</b> 9");
+  document.getElementById("summary").innerHTML=parts.join("<br>");
+  document.getElementById("book").disabled=(selTime===null||closedDay);
+}
+
+document.getElementById("book").onclick=async()=>{
+  const nm=document.getElementById("nm").value.trim();
+  const ph=document.getElementById("ph").value.trim();
+  if(!nm){alert("Please enter your name.");return}
+  if(ph.replace(/\D/g,"").length<10){alert("Please enter a full mobile number.");return}
+  const d=days[selDay],k=key(d);
+  const btn=document.getElementById("book");btn.disabled=true;btn.textContent="Booking...";
+  const r=await placeBooking(k,selTime,selPl,{name:nm,phone:ph});
+  btn.textContent="Book this tee time";
+  if(!r.ok){alert("That tee time has just been taken. Please pick another one.");btn.disabled=false;renderSlots();return}
+  document.getElementById("code").textContent=r.code;
+  document.getElementById("doneTxt").innerHTML=EN_D[d.getDay()]+", "+d.getDate()+" "+EN_M[d.getMonth()]+" &mdash; "+fmt(selTime)+" &mdash; "+selPl+" player"+(selPl>1?"s":"")+" &mdash; 9 holes";
+  document.getElementById("form").style.display="none";
+  document.getElementById("done").style.display="block";
+};
+
+renderDates();renderPlayers();watchDay(key(days[0]));renderSummary();
+</script>
+</body>
+</html>
